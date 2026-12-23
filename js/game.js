@@ -1,10 +1,12 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, houses, wallsOf, lava, bounds } from './config.js';
+import { worlds, houses, wallsOf, lava, finalLava, petalSpots, bounds } from './config.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
 export const CATCH_R = 1.2, BEE_R = .8, KEY_R = 1.1, CAGE_R = 1.6;
 const SAFE_SPOTS = [[0,2],[0,9],[0,16],[0,22],[0,28],[0,36],[0,42],[0,47]];
 const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
+export const LAVA_HITS = 3, STUN_TIME = 2.5, PETAL_R = 1.1, CURE_R = 2.2;
+const inLava = (a, l) => a.x > l.x1 && a.x < l.x2 && a.z > l.z1 && a.z < l.z2;
 export const BEAR_R = .38;
 const walls = houses.flatMap(wallsOf);
 // Выталкивает медведя из стен (и помогает скользить вдоль них).
@@ -23,16 +25,49 @@ export function createGame(data, emit = () => {}) {
     g.world = world;
     const w = worlds[world];
     g.p = { x:0, z:2, lives:3, tree:false, jt:0, air:false, inv:3, dying:0, moving:false, dirX:0, dirZ:1 };
-    g.enemy = { x:2, z:31, moving:false };
+    g.enemy = { x:2, z:31, moving:false, stun:0 };
     g.bees = [[-3,10,0],[4,21,2],[-5,33,4]].map(([x,z,t]) => ({ x, z, t, bite:0 }));
     g.cages = w.cages.map(([x,z],i) => ({ x, z, i, open:false }));
     g.keys = w.keys.map(([x,z],i) => ({ x, z, i, got:false }));
     g.over = false;
+    g.final = null;      // null → 'fight' → 'petals' → 'cured'
+    g.hits = 0;
+    g.petals = [];
     emit('start', w);
   };
 
+  g.lavas = () => g.final === 'fight' ? [lava, finalLava] : [lava];
+
+  // «Начать заново». В финале клетки и успехи в бою сохраняются.
+  g.retry = () => {
+    if (!g.final) return g.reset();
+    Object.assign(g.p, { x:0, z:12, lives:3, tree:false, air:false, jt:0, inv:3, dying:0 });
+    Object.assign(g.enemy, { x:0, z:36, moving:false, stun:0 });
+    g.over = false;
+    emit('retry');
+  };
+
+  function startFinal() {
+    g.final = 'fight';
+    // брат появляется по другую сторону ямы
+    Object.assign(g.enemy, { x:0, z:g.p.z > (finalLava.z1+finalLava.z2)/2 ? 8 : 38, moving:false, stun:0 });
+    g.p.inv = 3;
+    if (inLava(g.p, finalLava)) g.p.z = finalLava.z1 - 1.5;
+    emit('final');
+  }
+
   // Ближайшая цель: несобранный ключ или клетка, ключ от которой уже есть.
   g.target = () => {
+    if (g.final === 'fight') {
+      // встать так, чтобы яма оказалась между медведем и братом
+      const south = g.enemy.z > (finalLava.z1+finalLava.z2)/2;
+      return { x:0, z:south ? finalLava.z1-2 : finalLava.z2+2, i:0, kind:'trap' };
+    }
+    if (g.final === 'petals') {
+      const left = g.petals.filter(f => !f.got).sort((a,b) => dist(g.p,a) - dist(g.p,b));
+      return left[0] ? { ...left[0], i:0, kind:'petal' } : { x:g.enemy.x, z:g.enemy.z, i:0, kind:'cure' };
+    }
+    if (g.final === 'cured') return null;
     const list = [];
     g.cages.forEach(c => {
       if (c.open) return;
@@ -45,7 +80,7 @@ export function createGame(data, emit = () => {}) {
     const danger = [g.enemy, ...g.bees];
     const clear = ([x,z]) => Math.min(...danger.map(d => dist({x,z}, d)));
     // ближайшее к месту гибели место, где брат далеко и пчёл рядом нет
-    const ok = SAFE_SPOTS.filter(([x,z]) => dist({x,z}, g.enemy) > 14 && clear([x,z]) > 4);
+    const ok = SAFE_SPOTS.filter(([x,z]) => !(g.final === 'fight' && z > finalLava.z1-1 && z < finalLava.z2+1) && dist({x,z}, g.enemy) > 14 && clear([x,z]) > 4);
     // сначала места позади (ближе к старту), среди них — самое близкое
     ok.sort((a,b) => (a[1] > g.p.z) - (b[1] > g.p.z) || Math.abs(a[1]-g.p.z) - Math.abs(b[1]-g.p.z));
     return ok[0] || [...SAFE_SPOTS].sort((a,b) => clear(b) - clear(a))[0];
@@ -97,7 +132,7 @@ export function createGame(data, emit = () => {}) {
       const reward = Math.round(worlds[g.world].reward * mults[Math.min(g.data.rebirth,4)]);
       g.data.coins += reward;
       emit('rescue', reward);
-      if (g.cages.every(x => x.open)) { g.data.wins++; emit('win'); }
+      if (g.cages.every(x => x.open)) startFinal();
     });
 
     // Пчёлы кружат на месте и не преследуют.
@@ -110,14 +145,35 @@ export function createGame(data, emit = () => {}) {
     });
     if (g.over) return;
 
-    // Брат идёт к медведю, дерево он не замечает.
-    const ex = p.x-e.x, ez = p.z-e.z, ed = Math.hypot(ex,ez);
-    e.moving = !p.tree && ed > 1;
-    if (e.moving) { e.x += ex/ed*BROTHER_SPEED*dt; e.z += ez/ed*BROTHER_SPEED*dt; }
-    if (!p.tree && p.inv <= 0 && dist(p,e) < CATCH_R) { hurt('brother'); return; }
+    if (g.final === 'petals') {
+      g.petals.forEach(f => { if (!f.got && !p.tree && dist(p,f) < PETAL_R) { f.got = true; emit('petal', g.petals.filter(x => x.got).length); } });
+      if (g.petals.every(f => f.got) && !p.tree && dist(p,e) < CURE_R) {
+        g.final = 'cured'; g.data.wins++; emit('win');
+      }
+    } else if (g.final !== 'cured') {
+      if (e.stun > 0) {                       // брат обжёгся и приходит в себя
+        e.stun -= dt;
+        if (e.stun <= 0) { e.x = 0; e.z = p.z > 24 ? 6 : 40; emit('brotherBack'); }
+      } else {
+        // Брат идёт к медведю, дерево он не замечает.
+        const ex = p.x-e.x, ez = p.z-e.z, ed = Math.hypot(ex,ez);
+        e.moving = !p.tree && ed > 1;
+        if (e.moving) { e.x += ex/ed*BROTHER_SPEED*dt; e.z += ez/ed*BROTHER_SPEED*dt; }
+        if (g.final === 'fight' && g.lavas().some(l => inLava(e,l))) {
+          g.hits++; e.moving = false;
+          if (g.hits >= LAVA_HITS) {
+            g.final = 'petals'; e.x = 0; e.z = 31; e.stun = 0;
+            g.petals = petalSpots.map(([x,z]) => ({ x, z, got:false }));
+            emit('defeated');
+          } else { e.stun = STUN_TIME; emit('brotherLava', g.hits); }
+          return;
+        }
+        if (!p.tree && p.inv <= 0 && dist(p,e) < CATCH_R) { hurt('brother'); return; }
+      }
+    }
 
     // Лава: в прыжке не опасна.
-    if (!p.air && p.x < lava.x2 && p.z > lava.z1 && p.z < lava.z2 && p.inv <= 0) hurt('lava');
+    if (!p.air && p.inv <= 0 && g.lavas().some(l => inLava(p,l))) hurt('lava');
   };
 
   g.reset('town');

@@ -68,6 +68,21 @@ export function walk(bear, t, moving, speed=10) {
   head.rotation.y = moving ? 0 : Math.sin(t*.8)*.18;
 }
 
+// Вылеченный брат: снова обычный бурый медведь.
+export function makeHealed() {
+  const b = makeBear({ fur:'#8a5a34', light:'#e6c394', paw:'#5c381f', scarf:'#3fae5a' });
+  b.scale.setScalar(1.95);
+  return b;
+}
+
+// Лепесток цветка клус.
+export function makePetal() {
+  const g = new THREE.Group(), pink = mat('#ff6fd0', { emissive:'#a0247a' });
+  ball(0, .24,.07,.42, 0,0,0, g, pink);
+  ball('#fff3a0', .09,.09,.09, 0,0,-.38, g);
+  return g;
+}
+
 export function makeBrother() {
   const b = makeBear({ fur:'#66405f', light:'#b58ab0', paw:'#3d2340', scarf:null, eye:'#f6ff5a' });
   const { body, head, arms } = b.userData;
