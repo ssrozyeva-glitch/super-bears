@@ -2,7 +2,7 @@
 export const worlds = {
   town:  { name:'Черепахоград',  price:0,     reward:5,   sky:'#9fd6f2', ground:'#7dbb62', road:'#8b8f96', walk:'#d9cdb4', leaf:'#3f9950',
            cages:[[-2,13],[3,23],[-4,34]], keys:[[-5,8],[5,18],[0,30]] },
-  snow:  { name:'Снежная долина', price:1000, reward:50,  sky:'#c4e2f4', ground:'#f1f7fb', road:'#b7cbdb', walk:'#dce9f2', leaf:'#5f8f88',
+  snow:  { name:'Снежная долина', price:50, reward:50,  sky:'#c4e2f4', ground:'#f1f7fb', road:'#b7cbdb', walk:'#dce9f2', leaf:'#5f8f88',
            cages:[[-3,14],[4,25],[-4,37]], keys:[[4,8],[-5,20],[2,32]] },
   beach: { name:'Страшный пляж', price:50000, reward:100, sky:'#d8708a', ground:'#e8c583', road:'#a98457', walk:'#d2aa72', leaf:'#4f8a52',
            cages:[[-2,15],[4,27],[-4,39]], keys:[[4,8],[-5,21],[2,34]] }
@@ -27,4 +27,7 @@ export function wallsOf({ x, z, w, d }) {
   ];
 }
 export const lava = { x1:-9.6, x2:-7, z1:25, z2:30 };
+// Финал: лавовая яма поперёк дороги и три лепестка цветка клус
+export const finalLava = { x1:-2.6, x2:2.6, z1:22.2, z2:24.8 };
+export const petalSpots = [[-6,13],[6,26],[-4,42]];
 export const bounds = { x:9, z1:0, z2:48 };

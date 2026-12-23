@@ -1,7 +1,7 @@
 // Картинка: город, камера и анимация. Правила игры сюда не входят.
 import * as THREE from '../vendor/three.module.min.js';
-import { houses, lava, worlds, DOOR, WALL_T } from './config.js';
-import { mat, ball, box, cyl, makeBear, walk, makeBrother, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { houses, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
+import { mat, ball, box, cyl, makeBear, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
 import { themes, decorate, skyTexture, pine, palm } from './themes.js';
 
 export const KEY_COLORS = ['#ff4d6d', '#2f8cff', '#ffb000'];
@@ -24,7 +24,7 @@ export function createScene(canvas) {
   sun.shadow.bias = -.001;
   scene.add(sun, sun.target);
 
-  let animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
+  let finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
   const cam = { back:8, h:5.4, inside:-1, x:0 };
   let facing = Math.PI, time = 0;
 
@@ -180,6 +180,23 @@ export function createScene(canvas) {
     warn.position.set(-6.2, 1.55, -lava.z1+.6); world.add(warn);
     box('#2a1a10', .1,.34,.1, -6.2,1.57,-lava.z1+1.05, world); box('#2a1a10', .1,.09,.1, -6.2,1.3,-lava.z1+1.05, world);
 
+    // яма для финала
+    finalPool = new THREE.Group(); world.add(finalPool);
+    const fw = finalLava.x2 - finalLava.x1, fd = finalLava.z2 - finalLava.z1, fz = (finalLava.z1+finalLava.z2)/2;
+    const pit = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshBasicMaterial({ map:lavaTex }));
+    pit.rotation.x = -Math.PI/2; pit.position.set(0, .07, -fz); finalPool.add(pit);
+    for (let xx = finalLava.x1; xx <= finalLava.x2; xx += .52) for (const z of [finalLava.z1-.12, finalLava.z2+.12]) ball('#4a3a36', .28,.15,.18, xx, .09, -z, finalPool);
+    for (let z = finalLava.z1; z <= finalLava.z2; z += .52) for (const xx of [finalLava.x1-.12, finalLava.x2+.12]) ball('#4a3a36', .18,.15,.28, xx, .09, -z, finalPool);
+    finalPool.visible = false;
+    petals = [0,1,2].map(() => {
+      const f = new THREE.Group(), petal = makePetal(); f.add(petal); world.add(f);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,5,16,1,true),
+        new THREE.MeshBasicMaterial({ color:'#ff6fd0', transparent:true, opacity:.25, depthWrite:false, side:THREE.DoubleSide }));
+      beam.position.y = 2.5; f.add(beam); disc('#ff6fd0', .55, .45, f, .08);
+      f.userData.petal = petal; f.visible = false; return f;
+    });
+    healed = makeHealed(); healed.visible = false; world.add(healed);
+
     // персонажи
     ring = disc('#fff6a8', .72, .5, world);
     bear = makeBear(); bear.scale.setScalar(.92); world.add(bear);
@@ -274,7 +291,28 @@ export function createScene(canvas) {
     brother.position.set(e.x, 0, -e.z);
     brother.rotation.y = Math.atan2(p.x-e.x, -(p.z-e.z));
     walk(brother, time, e.moving && !g.over, 5);
+    // в лаве брат проваливается и трясётся; побеждённый сидит и ждёт лекарство
+    const stunned = e.stun > 0 && g.final === 'fight';
+    if (stunned) { brother.position.y = -.9 + Math.abs(Math.sin(time*14))*.25; brother.rotation.y = time*3; }
+    if (g.final === 'petals') { brother.position.y = -.55; brother.userData.head.rotation.z = Math.sin(time*2)*.25; }
+    else brother.userData.head.rotation.z = 0;
+    const cured = g.final === 'cured';
+    brother.visible = !cured; healed.visible = cured;
+    if (cured) {
+      healed.position.set(e.x, Math.abs(Math.sin(time*4))*.3, -e.z); healed.rotation.y = brother.rotation.y;
+      walk(healed, time, false); healed.userData.arms[1].rotation.z = 2.5 + Math.sin(time*7)*.3;
+    }
+    finalPool.visible = g.final === 'fight';
+    petals.forEach((f,i) => {
+      const s = g.petals[i];
+      f.visible = !!s && !s.got;
+      if (!s) return;
+      f.position.set(s.x, 0, -s.z);
+      f.userData.petal.position.y = 1 + Math.sin(time*2.5+i)*.14;
+      f.userData.petal.rotation.set(.9, time*2, 0);
+    });
     if (dist < 5 && !p.tree) brother.userData.arms.forEach(a => a.rotation.x = -1.5 + Math.sin(time*8)*.2);
+    brotherRing.visible = !g.final || g.final === 'fight';
     brotherRing.position.set(e.x, .045, -e.z);
     brotherRing.scale.setScalar(dist < 12 ? 1 + Math.sin(time*7)*.18 : 1);
     // пчёлы
@@ -313,7 +351,7 @@ export function createScene(canvas) {
     if (guide.visible) {
       guide.position.set(p.x, 0, -p.z);
       guide.rotation.y = Math.atan2(-(t.x-p.x), t.z-p.z);
-      guide.children[0].material.color.set(KEY_COLORS[t.i]);
+      guide.children[0].material.color.set(t.kind === 'key' || t.kind === 'cage' ? KEY_COLORS[t.i] : '#ff6fd0');
       guide.children[0].position.z = -1.45 - Math.sin(time*5)*.12;
     }
     lavaTex.offset.y = time*.08;

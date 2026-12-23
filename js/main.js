@@ -25,14 +25,19 @@ function say(text, sec = 2.2) { $('msg').textContent = text; $('msg').classList.
 const messages = { bee:'Пчела укусила! Минус жизнь', brother:'Брат поймал тебя! Минус жизнь', lava:'Ой, лава! Минус жизнь' };
 function on(type, v) {
   if (!game) return;
-  if (type === 'start') { scene.build(game.world); $('retry').hidden = true; $('worldname').textContent = v.name; say('Найди ключи и спаси медвежат!', 3); }
+  if (type === 'start') { scene.build(game.world); $('retry').hidden = true; $('retry').textContent = 'Начать заново'; $('worldname').textContent = v.name; say('Найди ключи и спаси медвежат!', 3); }
   if (type === 'hurt') { say(messages[v], 2); flash = .45; navigator.vibrate?.(120); }
   if (type === 'respawn') say('Ты в безопасном месте', 1.8);
-  if (type === 'over') { save(); $('retry').hidden = false; say('Жизни закончились. Попробуй ещё раз!', 1e9); }
+  if (type === 'over') { save(); $('retry').hidden = false; $('retry').textContent = 'Начать заново'; say('Жизни закончились. Попробуй ещё раз!', 1e9); }
   if (type === 'tree') say(v ? 'Ты превратился в дерево!' : 'Ты снова медведь!', 1.5);
   if (type === 'key') say('Ключ найден! Открой клетку того же цвета');
   if (type === 'rescue') { save(); say(`Медвежонок спасён! +${v} монет`); }
-  if (type === 'win') { save(); say('Победа! Все медвежата спасены!', 4); }
+  if (type === 'win') { save(); $('retry').textContent = 'Играть ещё раз'; $('retry').hidden = false; say('Брат вылечен! Вы победили!', 8); }
+  if (type === 'final') say('Финал! Заманивай брата в лаву 3 раза', 5);
+  if (type === 'brotherLava') say(`Брат в лаве! ${v} из 3`, 2.5);
+  if (type === 'defeated') say('Брат побеждён! Собери 3 лепестка клус', 5);
+  if (type === 'petal') say(v < 3 ? `Лепесток клус: ${v} из 3` : 'Все лепестки собраны! Отнеси их брату', 3);
+  if (type === 'retry') { $('retry').hidden = true; say('Финал продолжается!', 2); }
 }
 game = createGame(data, on);
 on('start', worlds[game.world]);
@@ -79,7 +84,7 @@ $('rebirth').onclick = () => {
   }
   $('rebirthModal').hidden = false;
 };
-$('retry').onclick = () => game.reset();
+$('retry').onclick = () => { if (game.final === 'cured') game.reset(); else game.retry(); };
 
 // управление: по расположению клавиш, поэтому работает и в русской раскладке
 const pressed = new Set();
@@ -116,16 +121,23 @@ function hud() {
   set('keys', `${game.keys.filter(k => k.got).length}/3`);
   set('bears', data.bears); set('money', data.coins); set('mult', mults[Math.min(data.rebirth,4)].toFixed(2));
   const t = game.target();
-  set('goal', !t ? 'Все медвежата спасены!' : `${t.kind === 'key' ? 'Найди ключ' : 'Открой клетку'}: ${Math.round(Math.hypot(t.x-p.x, t.z-p.z))} м`);
-  if (t) $('goal').style.setProperty('--goal', KEY_COLORS[t.i]);
+  const meters = t ? Math.round(Math.hypot(t.x-p.x, t.z-p.z)) : 0;
+  const petalsGot = game.petals.filter(f => f.got).length;
+  set('goal', !t ? 'Брат вылечен!'
+    : t.kind === 'trap' ? `Заманивай брата в лаву: ${game.hits}/3`
+    : t.kind === 'petal' ? `Лепестки клус ${petalsGot}/3: ${meters} м`
+    : t.kind === 'cure' ? `Отнеси лепестки брату: ${meters} м`
+    : `${t.kind === 'key' ? 'Найди ключ' : 'Открой клетку'}: ${meters} м`);
+  $('goal').style.setProperty('--goal', !t || t.kind === 'key' || t.kind === 'cage' ? KEY_COLORS[t?.i ?? 0] : '#ff6fd0');
 
   // предупреждения
-  const d = Math.hypot(p.x-e.x, p.z-e.z), near = d < 12 && !game.over && !p.dying && !p.tree;
-  const lavaNear = !game.over && !p.dying && p.x < -5.5 && p.z > 23.5 && p.z < 31.5;
+  const d = Math.hypot(p.x-e.x, p.z-e.z), danger = (!game.final || game.final === 'fight') && !(e.stun > 0);
+  const near = danger && d < 12 && !game.over && !p.dying && !p.tree;
+  const lavaNear = !game.over && !p.dying && game.lavas().some(l => p.x > l.x1-1.5 && p.x < l.x2+1.5 && p.z > l.z1-1.5 && p.z < l.z2+1.5);
   $('warn').classList.toggle('on', near || lavaNear);
   $('warn').classList.toggle('lava', lavaNear);
   if (lavaNear) set('warn', 'Лава! Её можно перепрыгнуть');
-  else if (near) set('warn', `Брат близко: ${Math.round(d)} м. Беги или стань деревом!`);
+  else if (near) set('warn', game.final ? `Брат близко: ${Math.round(d)} м. Встань за лавой!` : `Брат близко: ${Math.round(d)} м. Беги или стань деревом!`);
   const s = scene.screen(e.x, 1.8, e.z), ptr = $('pointer');
   if (near && !s.on) {
     const a = Math.atan2(e.x-p.x, e.z-p.z);
