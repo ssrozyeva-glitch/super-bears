@@ -1,0 +1,161 @@
+// Связывает правила, картинку, интерфейс и управление.
+import { worlds } from './config.js';
+import { createGame } from './game.js';
+import { createScene, KEY_COLORS } from './scene.js';
+
+const $ = id => document.getElementById(id);
+const SK = 'superBears07';   // тот же ключ, что и раньше: прогресс не теряется
+let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], name:'Игрок' };
+try { data = { ...data, ...JSON.parse(localStorage.getItem(SK) || '{}') }; } catch {}
+const save = () => { try { localStorage.setItem(SK, JSON.stringify(data)); } catch {} };
+const mults = [1,1.25,1.5,1.75,2], rebirthCosts = [500,1000,2000,4000];
+
+let scene;
+try { scene = createScene($('c')); }
+catch (err) {
+  const d = document.createElement('div'); d.id = 'error';
+  d.textContent = 'Этот браузер не смог запустить 3D-графику. Обновите браузер или откройте игру на другом устройстве.';
+  document.body.append(d);
+  throw err;
+}
+
+let game, toast = 0, lives = 3, flash = 0;
+function say(text, sec = 2.2) { $('msg').textContent = text; $('msg').classList.add('on'); toast = sec; }
+
+const messages = { bee:'Пчела укусила! Минус жизнь', brother:'Брат поймал тебя! Минус жизнь', lava:'Ой, лава! Минус жизнь' };
+function on(type, v) {
+  if (!game) return;
+  if (type === 'start') { scene.build(game.world); $('retry').hidden = true; $('worldname').textContent = v.name; say('Найди ключи и спаси медвежат!', 3); }
+  if (type === 'hurt') { say(messages[v], 2); flash = .45; navigator.vibrate?.(120); }
+  if (type === 'respawn') say('Ты в безопасном месте', 1.8);
+  if (type === 'over') { save(); $('retry').hidden = false; say('Жизни закончились. Попробуй ещё раз!', 1e9); }
+  if (type === 'tree') say(v ? 'Ты превратился в дерево!' : 'Ты снова медведь!', 1.5);
+  if (type === 'key') say('Ключ найден! Открой клетку того же цвета');
+  if (type === 'rescue') { save(); say(`Медвежонок спасён! +${v} монет`); }
+  if (type === 'win') { save(); say('Победа! Все медвежата спасены!', 4); }
+}
+game = createGame(data, on);
+on('start', worlds[game.world]);
+
+// окна
+const open = () => [...document.querySelectorAll('.overlay')].some(o => !o.hidden);
+document.querySelectorAll('.overlay .close').forEach(b => b.onclick = () => b.closest('.overlay').hidden = true);
+$('worlds').onclick = () => {
+  const box = $('worldcards'); box.textContent = '';
+  for (const [id, w] of Object.entries(worlds)) {
+    const unlocked = data.worlds.includes(id), d = document.createElement('div');
+    d.className = 'card';
+    d.innerHTML = `<b>${w.name}</b><p><small>${unlocked ? 'Открыт' : 'Цена: ' + w.price.toLocaleString('ru-RU') + ' монет'}</small></p><button>${unlocked ? 'Играть' : 'Купить'}</button>`;
+    d.querySelector('button').onclick = () => {
+      if (!unlocked) {
+        if (data.coins < w.price) { $('worldModal').hidden = true; say(`Не хватает ${w.price - data.coins} монет`); return; }
+        data.coins -= w.price; data.worlds.push(id); save();
+      }
+      $('worldModal').hidden = true; game.reset(id);
+    };
+    box.append(d);
+  }
+  $('worldModal').hidden = false;
+};
+$('leader').onclick = () => {
+  const t = $('leaderdata');
+  t.innerHTML = '<table><tr><th>Игрок</th><th>Победы</th><th>Монеты</th><th>Медведи</th></tr><tr></tr></table>';
+  for (const v of [data.name, data.wins, data.coins, data.bears]) {
+    const td = document.createElement('td'); td.textContent = v; t.querySelector('tr:last-child').append(td);
+  }
+  $('leaderModal').hidden = false;
+};
+$('rebirth').onclick = () => {
+  const n = data.rebirth + 1, el = $('rebirthdata');
+  if (n > 4) el.innerHTML = '<b>Максимальный множитель x2.00 достигнут!</b>';
+  else {
+    const price = rebirthCosts[n-1];
+    el.innerHTML = `<div class="card"><b>Перерождение ${n}</b><p>Множитель: x${mults[n].toFixed(2)}<br>Цена: ${price} монет</p><button>Переродиться</button></div>`;
+    el.querySelector('button').onclick = () => {
+      $('rebirthModal').hidden = true;
+      if (data.coins < price) { say('Не хватает монет'); return; }
+      data.coins -= price; data.rebirth = n; save(); say(`Новый множитель x${mults[n].toFixed(2)}`);
+    };
+  }
+  $('rebirthModal').hidden = false;
+};
+$('retry').onclick = () => game.reset();
+
+// управление: по расположению клавиш, поэтому работает и в русской раскладке
+const pressed = new Set();
+let joy = { x:0, y:0 };
+addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.code === 'Space' && !e.repeat && !open()) game.jump();
+  pressed.add(e.code);
+});
+addEventListener('keyup', e => pressed.delete(e.code));
+addEventListener('blur', () => { pressed.clear(); joyReset(); });
+$('jump').addEventListener('pointerdown', e => { e.preventDefault(); game.jump(); });
+$('tree').addEventListener('pointerdown', e => { e.preventDefault(); game.toggleTree(); });
+// нажатие кнопки с клавиатуры (Enter)
+$('jump').addEventListener('click', e => { if (!e.detail) game.jump(); });
+$('tree').addEventListener('click', e => { if (!e.detail) game.toggleTree(); });
+const stick = $('stick'), nub = $('nub');
+function joyMove(e) {
+  const r = stick.getBoundingClientRect(), x = e.clientX - r.left - r.width/2, y = e.clientY - r.top - r.height/2;
+  const k = Math.min(1, 48/(Math.hypot(x,y) || 1));
+  joy = { x:x*k/48, y:y*k/48 };
+  nub.style.transform = `translate(${joy.x*36}px,${joy.y*36}px)`;
+}
+function joyReset() { joy = { x:0, y:0 }; nub.style.transform = ''; }
+stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); joyMove(e); };
+stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) joyMove(e); };
+stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = joyReset;
+const axis = (a, b) => (pressed.has(a) || pressed.has(b)) ? 1 : 0;
+
+function hud() {
+  const p = game.p, e = game.enemy;
+  if (p.lives !== lives) { [...$('hearts').children].forEach((h,i) => h.classList.toggle('lost', i >= p.lives)); lives = p.lives; }
+  const set = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
+  set('keys', `${game.keys.filter(k => k.got).length}/3`);
+  set('bears', data.bears); set('money', data.coins); set('mult', mults[Math.min(data.rebirth,4)].toFixed(2));
+  const t = game.target();
+  set('goal', !t ? 'Все медвежата спасены!' : `${t.kind === 'key' ? 'Найди ключ' : 'Открой клетку'}: ${Math.round(Math.hypot(t.x-p.x, t.z-p.z))} м`);
+  if (t) $('goal').style.setProperty('--goal', KEY_COLORS[t.i]);
+
+  // предупреждения
+  const d = Math.hypot(p.x-e.x, p.z-e.z), near = d < 12 && !game.over && !p.dying && !p.tree;
+  const lavaNear = !game.over && !p.dying && p.x < -5.5 && p.z > 23.5 && p.z < 31.5;
+  $('warn').classList.toggle('on', near || lavaNear);
+  $('warn').classList.toggle('lava', lavaNear);
+  if (lavaNear) set('warn', 'Лава! Её можно перепрыгнуть');
+  else if (near) set('warn', `Брат близко: ${Math.round(d)} м. Беги или стань деревом!`);
+  const s = scene.screen(e.x, 1.8, e.z), ptr = $('pointer');
+  if (near && !s.on) {
+    const a = Math.atan2(e.x-p.x, e.z-p.z);
+    const x = innerWidth/2 + Math.sin(a)*(innerWidth/2 - 44);
+    const y = innerHeight/2 - Math.cos(a)*(innerHeight/2 - 170);
+    ptr.style.display = 'block';
+    ptr.style.transform = `translate(${x}px,${y}px)`;
+    ptr.firstElementChild.style.transform = `rotate(${a}rad)`;
+  } else ptr.style.display = 'none';
+  const bee = game.bees.find(b => b.bite > 0);
+  if (bee) {
+    const q = scene.screen(p.x, 2.5, p.z);
+    Object.assign($('bite').style, { display:'block', left:q.x+'px', top:q.y+'px' });
+  } else $('bite').style.display = 'none';
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, Math.max(0, (now-last)/1000)); last = now;
+  if (!open() && !document.hidden) {
+    game.update(dt,
+      axis('KeyD','ArrowRight') - axis('KeyA','ArrowLeft') + joy.x,
+      axis('KeyW','ArrowUp') - axis('KeyS','ArrowDown') - joy.y);
+    if (toast > 0 && (toast -= dt) <= 0) $('msg').classList.remove('on');
+    if (flash > 0) flash -= dt;
+  }
+  $('flash').classList.toggle('on', flash > 0);
+  scene.render(game, dt);
+  hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if (location.hash === '#debug') window.__game = game;
