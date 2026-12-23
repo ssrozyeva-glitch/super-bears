@@ -1,10 +1,20 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, lava, bounds } from './config.js';
+import { worlds, houses, wallsOf, lava, bounds } from './config.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
 export const CATCH_R = 1.2, BEE_R = .8, KEY_R = 1.1, CAGE_R = 1.6;
 const SAFE_SPOTS = [[0,2],[0,9],[0,16],[0,22],[0,28],[0,36],[0,42],[0,47]];
 const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
+export const BEAR_R = .38;
+const walls = houses.flatMap(wallsOf);
+// Выталкивает медведя из стен (и помогает скользить вдоль них).
+function pushOut(p) {
+  for (const [x1,x2,z1,z2] of walls) {
+    const nx = Math.max(x1, Math.min(x2, p.x)), nz = Math.max(z1, Math.min(z2, p.z));
+    const dx = p.x-nx, dz = p.z-nz, d = Math.hypot(dx,dz);
+    if (d > 0 && d < BEAR_R) { p.x = nx + dx/d*BEAR_R; p.z = nz + dz/d*BEAR_R; }
+  }
+}
 
 export function createGame(data, emit = () => {}) {
   const g = { world:'town', data, over:false };
@@ -74,6 +84,7 @@ export function createGame(data, emit = () => {}) {
     }
     p.x = Math.max(-bounds.x, Math.min(bounds.x, p.x + dx*SPEED*dt));
     p.z = Math.max(bounds.z1, Math.min(bounds.z2, p.z + dz*SPEED*dt));
+    pushOut(p);
     if (p.air) { p.jt += dt; if (p.jt >= JUMP_TIME) { p.air = false; p.jt = 0; } }
     if (p.inv > 0) p.inv -= dt;
 

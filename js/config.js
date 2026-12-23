@@ -2,9 +2,9 @@
 export const worlds = {
   town:  { name:'Черепахоград',  price:0,     reward:5,   sky:'#9fd6f2', ground:'#7dbb62', road:'#8b8f96', walk:'#d9cdb4', leaf:'#3f9950',
            cages:[[-2,13],[3,23],[-4,34]], keys:[[-5,8],[5,18],[0,30]] },
-  snow:  { name:'Снежная долина', price:1000, reward:50,  sky:'#c4e2f4', ground:'#eef5f8', road:'#a9bccb', walk:'#dbe7ee', leaf:'#5f8f88',
+  snow:  { name:'Снежная долина', price:1000, reward:50,  sky:'#c4e2f4', ground:'#f1f7fb', road:'#b7cbdb', walk:'#dce9f2', leaf:'#5f8f88',
            cages:[[-3,14],[4,25],[-4,37]], keys:[[4,8],[-5,20],[2,32]] },
-  beach: { name:'Страшный пляж', price:50000, reward:100, sky:'#86c4d8', ground:'#e6d18b', road:'#b79a6a', walk:'#d6be8a', leaf:'#4f8a52',
+  beach: { name:'Страшный пляж', price:50000, reward:100, sky:'#d8708a', ground:'#e8c583', road:'#a98457', walk:'#d2aa72', leaf:'#4f8a52',
            cages:[[-2,15],[4,27],[-4,39]], keys:[[4,8],[-5,21],[2,34]] }
 };
 // Дома: центр x, центр z, ширина, глубина, цвет стен, цвет крыши
@@ -13,5 +13,18 @@ export const houses = [
   { x:5.4,  z:31, w:4.6, d:5, wall:'#a9cfe0', roof:'#4d5f8a' },
   { x:5.8,  z:10, w:4,   d:4, wall:'#f1a58c', roof:'#6f7f45' }
 ];
+// Ширина дверного проёма и толщина стен
+export const DOOR = 1.8, WALL_T = .2;
+// Твёрдые стены дома: прямоугольники [x1, x2, z1, z2]. Дверь смотрит в сторону старта.
+export function wallsOf({ x, z, w, d }) {
+  const l = x - w/2, r = x + w/2, front = z - d/2, back = z + d/2;
+  return [
+    [l, l+WALL_T, front, back],
+    [r-WALL_T, r, front, back],
+    [l, r, back-WALL_T, back],
+    [l, x-DOOR/2, front, front+WALL_T],
+    [x+DOOR/2, r, front, front+WALL_T]
+  ];
+}
 export const lava = { x1:-9.6, x2:-7, z1:25, z2:30 };
 export const bounds = { x:9, z1:0, z2:48 };

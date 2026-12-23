@@ -1,7 +1,8 @@
 // Картинка: город, камера и анимация. Правила игры сюда не входят.
 import * as THREE from '../vendor/three.module.min.js';
-import { houses, lava, worlds } from './config.js';
+import { houses, lava, worlds, DOOR, WALL_T } from './config.js';
 import { mat, ball, box, cyl, makeBear, walk, makeBrother, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { themes, decorate, skyTexture, pine, palm } from './themes.js';
 
 export const KEY_COLORS = ['#ff4d6d', '#2f8cff', '#ffb000'];
 const WALL_H = 3.2;
@@ -14,7 +15,8 @@ export function createScene(canvas) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(52, 1, .1, 200);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#6f8a55', 2.1));
+  const hemi = new THREE.HemisphereLight();
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff3d6', 1.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -22,7 +24,7 @@ export function createScene(canvas) {
   sun.shadow.bias = -.001;
   scene.add(sun, sun.target);
 
-  let world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
+  let animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
   const cam = { back:8, h:5.4, inside:-1, x:0 };
   let facing = Math.PI, time = 0;
 
@@ -42,8 +44,8 @@ export function createScene(canvas) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ color, transparent:true, opacity, depthWrite:false }));
     m.rotation.x = -Math.PI/2; m.position.y = y; parent.add(m); return m;
   }
-  function windowAt(g, x, y, z, rot) {
-    const w = new THREE.Group(); w.position.set(x,y,z); w.rotation.y = rot; g.add(w);
+  function windowAt(g, x, y, z, rot, size = 1) {
+    const w = new THREE.Group(); w.position.set(x,y,z); w.rotation.y = rot; g.add(w); w.scale.set(size, size, 1);
     box('#fffaf0', 1.02,1.02,.24, 0,0,0, w);
     box('#7cc6ee', .84,.84,.27, 0,0,0, w);
     box('#fffaf0', .07,.86,.29, 0,0,0, w);
@@ -51,7 +53,7 @@ export function createScene(canvas) {
   }
   function house(h, i, parent, scenery) {
     const g = new THREE.Group(); g.position.set(h.x, 0, -h.z); parent.add(g);
-    const { w, d } = h, t = .2, door = 1.4, side = (w - door)/2;
+    const { w, d } = h, t = WALL_T, door = DOOR, side = (w - door)/2;
     box(h.wall, t,WALL_H,d, -w/2+t/2, WALL_H/2,0, g);
     box(h.wall, t,WALL_H,d,  w/2-t/2, WALL_H/2,0, g);
     box(h.wall, w,WALL_H,t, 0,WALL_H/2,-d/2+t/2, g);
@@ -60,7 +62,7 @@ export function createScene(canvas) {
     for (const s of [-1,1]) box('#fffaf0', .16,2.4,.3, s*(door/2), 1.2, d/2-t/2, g);
     box('#fffaf0', door+.3,.18,.3, 0,2.36,d/2-t/2, g);
     const leaf = box('#8a5330', door*.75,2.2,.1, -door/2-.35, 1.1, d/2+.38, g); leaf.rotation.y = -1.15;
-    for (const s of [-1,1]) windowAt(g, s*(door/2+side/2), 1.7, d/2-t/2, 0);
+    for (const s of [-1,1]) windowAt(g, s*(door/2+side/2+.04), 1.7, d/2-t/2, 0, Math.min(1, (side-.14)/1.02));
     windowAt(g, -w/2+t/2, 1.7, 0, Math.PI/2); windowAt(g, w/2-t/2, 1.7, 0, Math.PI/2);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4), mat(h.roof));
     roof.geometry.rotateY(Math.PI/4);
@@ -104,20 +106,25 @@ export function createScene(canvas) {
     return t;
   }
 
-  function build(id) {
+  function build(worldId) {
+    id = worldId;
+    const theme = themes[id];
+    hemi.color.set(theme.light[0]); hemi.groundColor.set(theme.light[1]); hemi.intensity = theme.light[2];
+    sun.color.set(theme.sun[0]); sun.intensity = theme.sun[1];
     if (world) {
       world.traverse(o => { if (o.isMesh && o.geometry.type !== 'SphereGeometry' && o.geometry.type !== 'BoxGeometry') o.geometry.dispose(); });
       scene.remove(world);
     }
     const w = worlds[id];
     world = new THREE.Group(); scene.add(world);
-    scene.background = new THREE.Color(w.sky);
-    scene.fog = new THREE.Fog(w.sky, 35, 85);
+    scene.background?.dispose?.();
+    scene.background = theme.sky ? skyTexture(theme.sky) : new THREE.Color(w.sky);
+    scene.fog = new THREE.Fog(theme.sky ? theme.sky[2] : w.sky, ...theme.fog);
 
     flat(w.ground, 140, 160, 0, 24, 0, world);
     flat(w.walk, 5.6, 62, 0, 24, .012, world);
     flat(w.road, 3.6, 62, 0, 24, .022, world);
-    for (let z = -4; z < 54; z += 3) flat('#f7f1d8', .16, 1.3, 0, z, .032, world);
+    if (id === 'town') for (let z = -4; z < 54; z += 3) flat('#f7f1d8', .16, 1.3, 0, z, .032, world);
     for (const x of [-1.85, 1.85]) box('#f4ead2', .14,.08,62, x,.04,-24, world).castShadow = false;
     // тропинки к дверям
     houses.forEach(h => {
@@ -125,27 +132,31 @@ export function createScene(canvas) {
       flat(w.walk, len, 1.3, Math.sign(h.x)*(2.3 + len/2), zz, .042, world);
     });
     // пешеходный переход
-    for (let x = -1.4; x <= 1.4; x += .7) flat('#ffffff', .38, 1.7, x, 15, .036, world);
-    houses.forEach((h,i) => house(h, i, world, false));
-    // дальние дома за заборами
-    const colors = ['#f6d38a','#bfe0b0','#d9b8e6','#f3b39a','#b7d3ea'];
-    for (let i = 0; i < 9; i++) for (const s of [-1,1])
-      house({ x:s*(15 + (i%2)*2), z:i*7 + (s > 0 ? 3 : 0), w:4, d:4, wall:colors[(i + (s>0?2:0))%5], roof:i%2 ? '#9a4f45' : '#566a8c' }, i, world, true);
-    TREES.forEach(([x,z]) => tree(x, z, w.leaf, world));
-    for (let z = -3; z < 70; z += 5) for (const s of [-1,1]) tree(s*(11.6 + (z%2)), z, w.leaf, world, 1.1);
-    for (let x = -12; x <= 12; x += 3.4) tree(x, 57 + Math.abs(x%3), w.leaf, world, 1.4);
+    if (id === 'town') for (let x = -1.4; x <= 1.4; x += .7) flat('#ffffff', .38, 1.7, x, 15, .036, world);
+    const look = houses.map((h,i) => theme.walls ? { ...h, wall:theme.walls[i], roof:theme.roofs[i] } : h);
+    look.forEach((h,i) => house(h, i, world, false));
+    animate = null;
+    if (id === 'town') {
+      // дальние дома за заборами
+      const colors = ['#f6d38a','#bfe0b0','#d9b8e6','#f3b39a','#b7d3ea'];
+      for (let i = 0; i < 9; i++) for (const s of [-1,1])
+        house({ x:s*(15 + (i%2)*2), z:i*7 + (s > 0 ? 3 : 0), w:4, d:4, wall:colors[(i + (s>0?2:0))%5], roof:i%2 ? '#9a4f45' : '#566a8c' }, i, world, true);
+      TREES.forEach(([x,z]) => tree(x, z, w.leaf, world));
+      for (let z = -3; z < 70; z += 5) for (const s of [-1,1]) tree(s*(11.6 + (z%2)), z, w.leaf, world, 1.1);
+      for (let x = -12; x <= 12; x += 3.4) tree(x, 57 + Math.abs(x%3), w.leaf, world, 1.4);
+    } else animate = decorate[id](world, { trees:TREES, houses });
     for (let z = 1; z < 50; z += 2.6) for (const s of [-1,1]) {
       if (s < 0 && z > 24 && z < 31) continue;
       if (houses.some(h => Math.sign(h.x) === s && Math.abs(z - (h.z - h.d/2 - .9)) < 1.6)) continue;
       if ((z*7|0) % 3 === 0) {
-        ball(w.leaf, .45,.38,.45, s*2.9, .28, -z, world);
-        ball(['#ff7aa8','#ffd23f','#ffffff'][(z|0)%3], .09,.09,.09, s*2.75, .66, -z+.2, world);
+        ball(id === 'snow' ? '#eaf4fa' : w.leaf, .45,.38,.45, s*2.9, .28, -z, world);
+        ball(theme.flower[(z|0)%3], .09,.09,.09, s*2.75, .66, -z+.2, world);
       }
     }
     for (let z = 6; z < 50; z += 11) { lampPost(-2.55, z, world); lampPost(2.55, z + 5.5, world); }
     for (const s of [-1,1]) {
-      for (let z = -2; z <= 52; z += 1.5) box('#fbf3df', .12,.9,.16, s*10.1,.45,-z, world);
-      for (const y of [.35,.7]) box('#fbf3df', .08,.1,55, s*10.1,y,-25, world);
+      for (let z = -2; z <= 52; z += 1.5) box(theme.fence, .12,.9,.16, s*10.1,.45,-z, world);
+      for (const y of [.35,.7]) box(theme.fence, .08,.1,55, s*10.1,y,-25, world);
     }
     // указатель у старта
     cyl('#7b5436', .08,.1,1.6, 3.1,.8,-4.5, world);
@@ -172,7 +183,11 @@ export function createScene(canvas) {
     // персонажи
     ring = disc('#fff6a8', .72, .5, world);
     bear = makeBear(); bear.scale.setScalar(.92); world.add(bear);
-    treeForm = makeTreeForm(w.leaf); world.add(treeForm);
+    treeForm = id === 'town' ? makeTreeForm(w.leaf) : new THREE.Group(); world.add(treeForm);
+    if (id !== 'town') {
+      (id === 'snow' ? pine : palm)(0, 0, treeForm, id === 'snow' ? .75 : .8);
+      for (const s of [-1,1]) ball('#1c130d', .05,.06,.03, s*.09,.5,.26, treeForm);
+    }
     brother = makeBrother(); world.add(brother);
     brotherRing = disc('#d11cff', 1.5, .35, world, .045);
     bees = [0,1,2].map(() => {
@@ -302,6 +317,7 @@ export function createScene(canvas) {
       guide.children[0].position.z = -1.45 - Math.sin(time*5)*.12;
     }
     lavaTex.offset.y = time*.08;
+    animate?.(time, dt);
     updateCamera(p, dt);
     sun.position.set(p.x-8, 18, -p.z+9); sun.target.position.set(p.x, 0, -p.z-4);
     renderer.render(scene, camera);
