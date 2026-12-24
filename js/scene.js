@@ -1,12 +1,14 @@
 // Картинка: город, камера и анимация. Правила игры сюда не входят.
 import * as THREE from '../vendor/three.module.min.js';
-import { houses, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
+import { houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
 import { mat, ball, box, cyl, makeBear, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { createRoom, dance } from './rooms.js';
 import { themes, decorate, skyTexture, pine, palm } from './themes.js';
 
 export const KEY_COLORS = ['#ff4d6d', '#2f8cff', '#ffb000'];
 const WALL_H = 3.2;
-const TREES = [[-8.4,4],[8.3,3],[-6,8],[-8.6,12],[8.7,16],[-8.8,22],[3.9,17],[8.6,23],[-4.6,28],[8.8,38],[-8.4,36],[-7.8,44],[7,43],[3.8,46]];
+const ROCK = secretRock;
+const TREES = [[-8.4,4],[8.3,3],[-6,8],[-8.6,12],[8.7,16],[-8.8,22],[3.9,17],[8.6,23],[-4.6,28],[9.3,36],[-8.4,36],[-8.7,40.5],[7.2,45],[3.8,46]];
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
@@ -24,7 +26,7 @@ export function createScene(canvas) {
   sun.shadow.bias = -.001;
   scene.add(sun, sun.target);
 
-  let finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
+  let room = null, roomKind = null, roomBear, finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
   const cam = { back:8, h:5.4, inside:-1, x:0 };
   let facing = Math.PI, time = 0;
 
@@ -81,6 +83,36 @@ export function createScene(canvas) {
     const lamp = new THREE.PointLight('#ffdca8', 5, 7); lamp.position.set(0, 2.35, 0); g.add(lamp);
     return g;
   }
+  function sign(text, w, h, x, y, z, bg, fg) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+    const d = c.getContext('2d');
+    d.fillStyle = bg; d.fillRect(0,0,512,160); d.strokeStyle = fg; d.lineWidth = 14; d.strokeRect(7,7,498,146);
+    d.fillStyle = fg; d.font = 'bold 84px system-ui, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle';
+    d.fillText(text, 256, 84, 470);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({ map:t }));
+    m.position.set(x,y,z); world.add(m);
+  }
+  function partyHouse(h, i) {
+    house(h, i, world, true);
+    const front = -h.z + h.d/2;
+    flat('#3d2a6b', h.w-.3, h.d-.3, h.x, h.z, .05, world);
+    sign('ТУСОВКА', 2.6, .8, h.x, 2.85, front+.2, '#241046', '#ffe27a');
+    const colors = ['#ff4d8d','#ffd23f','#35d6c0','#4d8dff'];
+    for (let k = 0; k <= 12; k++) ball(colors[k%4], .12,.12,.12, h.x-h.w/2+k*h.w/12, 3.42-Math.sin(k*.9)*.1, front+.45, world, mat(colors[k%4], { emissive:colors[k%4] }));
+    for (const s of [-1,1]) { ball(colors[s+1], .3,.36,.3, h.x+s*(h.w/2+.3), 2.3, front+.3, world); cyl('#ffffff', .012,.012,1.6, h.x+s*(h.w/2+.3), 1.2, front+.3, world, 5); }
+  }
+  function rock(worldId) {
+    const c = worldId === 'beach' ? '#8a6f66' : '#868b94', r = ROCK, front = -r.z + r.d/2;
+    const stone = (x,y,z,sx,sy,sz,color=c) => { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1,0), mat(color, { flatShading:true })); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.castShadow = true; world.add(m); };
+    for (const s of [-1,1]) { stone(r.x+s*1.65, 1, front-.7, 1, 1.7, 1); stone(r.x+s*1.7, 1.1, -r.z-.9, 1.1, 2.1, 1.3); }
+    stone(r.x, 1.6, -r.z-1.5, 2.3, 2.6, 1); stone(r.x, 3.5, -r.z, 2.6, 1.3, 2); stone(r.x+.5, 4.5, -r.z-.4, 1.3, 1.2, 1.2);
+    if (worldId === 'snow') stone(r.x, 4.4, -r.z+.2, 2, .5, 1.6, '#ffffff');
+    box('#2b2233', 1.8,2.3,.1, r.x,1.15,front-.35, world);
+    box('#6b4226', 1.5,2.1,.1, r.x,1.05,front-.27, world);
+    for (const y of [.55,1.55]) box('#3a2a20', 1.55,.12,.14, r.x,y,front-.25, world);
+    ball('#ffd23f', .09,.09,.09, r.x+.45,1.05,front-.18, world, mat('#ffd23f', { emissive:'#a87d00' }));
+  }
   function tree(x, z, leaf, parent, s=1) {
     const g = new THREE.Group(); g.position.set(x, 0, -z); g.scale.setScalar(s); parent.add(g);
     cyl('#8a5a34', .18,.28,1.5, 0,.75,0, g);
@@ -133,8 +165,9 @@ export function createScene(canvas) {
     });
     // пешеходный переход
     if (id === 'town') for (let x = -1.4; x <= 1.4; x += .7) flat('#ffffff', .38, 1.7, x, 15, .036, world);
-    const look = houses.map((h,i) => theme.walls ? { ...h, wall:theme.walls[i], roof:theme.roofs[i] } : h);
-    look.forEach((h,i) => house(h, i, world, false));
+    const look = houses.map((h,i) => theme.walls && !h.party ? { ...h, wall:theme.walls[i], roof:theme.roofs[i] } : h);
+    look.forEach((h,i) => h.party ? partyHouse(h, i) : house(h, i, world, false));
+    rock(id);
     animate = null;
     if (id === 'town') {
       // дальние дома за заборами
@@ -231,6 +264,7 @@ export function createScene(canvas) {
   const ray = new THREE.Ray(), hit = new THREE.Vector3();
   const obstacles = [
     ...houses.map(h => new THREE.Box3(new THREE.Vector3(h.x-h.w/2-.4, 0, -h.z-h.d/2-.4), new THREE.Vector3(h.x+h.w/2+.4, 4.3, -h.z+h.d/2+.4))),
+    new THREE.Box3(new THREE.Vector3(ROCK.x-2.6, 0, -ROCK.z-2.4), new THREE.Vector3(ROCK.x+2.6, 5, -ROCK.z+2.2)),
     ...TREES.map(([x,z]) => new THREE.Box3(new THREE.Vector3(x-1.15, 1, -z-1.15), new THREE.Vector3(x+1.15, 3.6, -z+1.15)))
   ];
   function blocked(a, b) {
@@ -266,15 +300,47 @@ export function createScene(canvas) {
     camera.lookAt(look);
   }
 
+  function renderRoom(g, dt) {
+    const p = g.p;
+    if (roomKind !== g.room) {
+      room?.dispose();
+      roomKind = g.room;
+      room = createRoom(g.room.kind, { bears:g.data.bears, healed:g.data.wins > 0, opened:g.data.chests?.includes(g.world) });
+      roomBear = makeBear(); room.scene.add(roomBear);
+      facing = Math.PI;
+    }
+    if (p.moving) {
+      const want = Math.atan2(p.dirX, -p.dirZ);
+      facing += Math.atan2(Math.sin(want-facing), Math.cos(want-facing)) * Math.min(1, dt*12);
+    }
+    const y = p.air ? Math.sin(p.jt/p.jumpT*Math.PI)*p.jumpH : 0;
+    const t = rooms.trampoline, onIt = g.room.kind === 'party' && Math.hypot(p.x-t.x, p.z-t.z) < t.r;
+    roomBear.position.set(p.x, y + (onIt ? .45 : 0), -p.z);
+    roomBear.rotation.set(0, p.dance ? Math.sin(time*2.5)*1.2 : facing, 0);
+    roomBear.userData.body.rotation.x = 0;
+    walk(roomBear, time, p.moving && !p.air);
+    roomBear.userData.arms.forEach((a,i) => a.rotation.z = (i ? 1 : -1)*(p.air ? 2.3 : .22));
+    if (p.dance) dance(roomBear, time);
+    room.step(time, dt, g.data.chests?.includes(g.world));
+    const tall = camera.aspect < .8, fov = tall ? 74 : 56;
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const up = g.room.kind === 'cave' ? 1.6 : 0;
+    camera.position.set(p.x*.35, (tall ? 8 : 6) + up, 7 - p.z*.35);
+    camera.lookAt(p.x*.35, .8, -(p.z*.4 + 3.4));
+    cam.inside = 99;          // после выхода камера сразу встаёт на место
+    renderer.render(room.scene, camera);
+  }
+
   function render(g, dt) {
     time += dt;
+    if (g.room) return renderRoom(g, dt);
     const p = g.p, e = g.enemy;
     // медведь
     if (p.moving) {
       const want = Math.atan2(p.dirX, -p.dirZ);
       facing += Math.atan2(Math.sin(want-facing), Math.cos(want-facing)) * Math.min(1, dt*12);
     }
-    const jumpY = p.air ? Math.sin(p.jt/.8*Math.PI)*1.7 : 0;
+    const jumpY = p.air ? Math.sin(p.jt/p.jumpT*Math.PI)*p.jumpH : 0;
     const blink = p.lives < 3 && p.inv > 0 && !p.dying && !g.over && Math.floor(time*9)%2 === 0;
     bear.position.set(p.x, jumpY, -p.z); bear.rotation.y = facing;
     bear.visible = !p.tree && !blink;

@@ -5,7 +5,7 @@ import { createScene, KEY_COLORS } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const SK = 'superBears07';   // тот же ключ, что и раньше: прогресс не теряется
-let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], name:'Игрок' };
+let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], chests:[], name:'Игрок' };
 try { data = { ...data, ...JSON.parse(localStorage.getItem(SK) || '{}') }; } catch {}
 const save = () => { try { localStorage.setItem(SK, JSON.stringify(data)); } catch {} };
 const mults = [1,1.25,1.5,1.75,2], rebirthCosts = [500,1000,2000,4000];
@@ -25,7 +25,7 @@ function say(text, sec = 2.2) { $('msg').textContent = text; $('msg').classList.
 const messages = { bee:'Пчела укусила! Минус жизнь', brother:'Брат поймал тебя! Минус жизнь', lava:'Ой, лава! Минус жизнь' };
 function on(type, v) {
   if (!game) return;
-  if (type === 'start') { scene.build(game.world); $('retry').hidden = true; $('retry').textContent = 'Начать заново'; $('worldname').textContent = v.name; say('Найди ключи и спаси медвежат!', 3); }
+  if (type === 'start') { setTreeButton(false); scene.build(game.world); $('retry').hidden = true; $('retry').textContent = 'Начать заново'; $('worldname').textContent = v.name; say('Найди ключи и спаси медвежат!', 3); }
   if (type === 'hurt') { say(messages[v], 2); flash = .45; navigator.vibrate?.(120); }
   if (type === 'respawn') say('Ты в безопасном месте', 1.8);
   if (type === 'over') { save(); $('retry').hidden = false; $('retry').textContent = 'Начать заново'; say('Жизни закончились. Попробуй ещё раз!', 1e9); }
@@ -37,8 +37,16 @@ function on(type, v) {
   if (type === 'brotherLava') say(`Брат в лаве! ${v} из 3`, 2.5);
   if (type === 'defeated') say('Брат побеждён! Собери 3 лепестка клус', 5);
   if (type === 'petal') say(v < 3 ? `Лепесток клус: ${v} из 3` : 'Все лепестки собраны! Отнеси их брату', 3);
+  if (type === 'enter') { setTreeButton(v === 'party'); say(v === 'party' ? (data.bears ? 'Тусовка! Танцуй и прыгай на батуте' : 'Спаси медвежат, и они придут на тусовку') : 'Ты нашёл секрет!', 3.5); }
+  if (type === 'leave') { setTreeButton(false); say('Ты снова в городе', 1.5); }
+  if (type === 'chest') { save(); say(`Сундук с монетами! +${v}`, 3.5); }
+  if (type === 'chestEmpty') say('Сундук уже пуст', 2);
   if (type === 'retry') { $('retry').hidden = true; say('Финал продолжается!', 2); }
 }
+const treeHTML = $('tree').innerHTML;
+const danceHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h8v4.3a3.5 3.5 0 1 0 2 3.2V3z"/></svg><span>Танцевать</span>';
+function setTreeButton(party) { $('tree').innerHTML = party ? danceHTML : treeHTML; }
+const action = () => game.room ? game.toggleDance() : game.toggleTree();
 game = createGame(data, on);
 on('start', worlds[game.world]);
 
@@ -97,10 +105,10 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => pressed.delete(e.code));
 addEventListener('blur', () => { pressed.clear(); joyReset(); });
 $('jump').addEventListener('pointerdown', e => { e.preventDefault(); game.jump(); });
-$('tree').addEventListener('pointerdown', e => { e.preventDefault(); game.toggleTree(); });
+$('tree').addEventListener('pointerdown', e => { e.preventDefault(); action(); });
 // нажатие кнопки с клавиатуры (Enter)
 $('jump').addEventListener('click', e => { if (!e.detail) game.jump(); });
-$('tree').addEventListener('click', e => { if (!e.detail) game.toggleTree(); });
+$('tree').addEventListener('click', e => { if (!e.detail) action(); });
 const stick = $('stick'), nub = $('nub');
 function joyMove(e) {
   const r = stick.getBoundingClientRect(), x = e.clientX - r.left - r.width/2, y = e.clientY - r.top - r.height/2;
@@ -116,6 +124,13 @@ const axis = (a, b) => (pressed.has(a) || pressed.has(b)) ? 1 : 0;
 
 function hud() {
   const p = game.p, e = game.enemy;
+  if (game.room) {
+    $('warn').classList.remove('on'); $('pointer').style.display = 'none'; $('bite').style.display = 'none';
+    $('goal').textContent = 'Выход — через дверь позади';
+    $('goal').style.setProperty('--goal', '#ffb000');
+    $('money').textContent = data.coins;
+    return;
+  }
   if (p.lives !== lives) { [...$('hearts').children].forEach((h,i) => h.classList.toggle('lost', i >= p.lives)); lives = p.lives; }
   const set = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
   set('keys', `${game.keys.filter(k => k.got).length}/3`);
