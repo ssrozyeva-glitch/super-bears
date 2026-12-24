@@ -1,5 +1,5 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, houses, wallsOf, lava, finalLava, petalSpots, bounds } from './config.js';
+import { worlds, houses, wallsOf, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
 export const CATCH_R = 1.2, BEE_R = .8, KEY_R = 1.1, CAGE_R = 1.6;
@@ -8,7 +8,8 @@ const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 export const LAVA_HITS = 3, STUN_TIME = 2.5, PETAL_R = 1.1, CURE_R = 2.2;
 const inLava = (a, l) => a.x > l.x1 && a.x < l.x2 && a.z > l.z1 && a.z < l.z2;
 export const BEAR_R = .38;
-const walls = houses.flatMap(wallsOf);
+const walls = [...houses, secretRock].flatMap(wallsOf);
+const DOORS = [{ ...houses.find(h => h.party), kind:'party' }, { ...secretRock, kind:'cave' }];
 // Выталкивает медведя из стен (и помогает скользить вдоль них).
 function pushOut(p) {
   for (const [x1,x2,z1,z2] of walls) {
@@ -30,6 +31,7 @@ export function createGame(data, emit = () => {}) {
     g.cages = w.cages.map(([x,z],i) => ({ x, z, i, open:false }));
     g.keys = w.keys.map(([x,z],i) => ({ x, z, i, got:false }));
     g.over = false;
+    g.room = null;
     g.final = null;      // null → 'fight' → 'petals' → 'cured'
     g.hits = 0;
     g.petals = [];
@@ -44,6 +46,7 @@ export function createGame(data, emit = () => {}) {
     Object.assign(g.p, { x:0, z:12, lives:3, tree:false, air:false, jt:0, inv:3, dying:0 });
     Object.assign(g.enemy, { x:0, z:36, moving:false, stun:0 });
     g.over = false;
+    g.room = null;
     emit('retry');
   };
 
@@ -76,6 +79,43 @@ export function createGame(data, emit = () => {}) {
     return list.sort((a,b) => dist(g.p,a) - dist(g.p,b))[0] || null;
   };
 
+  // Комната: войти через дверь, выйти через дверь.
+  function enter(door) {
+    g.room = { kind:door.kind, door, told:false };
+    Object.assign(g.p, { x:0, z:1.6, tree:false, air:false, jt:0, dance:false, moving:false, dirX:0, dirZ:1 });
+    emit('enter', door.kind);
+  }
+  function leave() {
+    const d = g.room.door;
+    g.room = null;
+    Object.assign(g.p, { x:d.x, z:d.z-d.d/2-1.4, air:false, jt:0, dance:false, inv:2.5, dirX:0, dirZ:-1 });
+    emit('leave');
+  }
+  function updateRoom(dt, dx, dz) {
+    const p = g.p;
+    p.moving = Math.hypot(dx,dz) > .05;
+    if (p.moving) { p.dance = false; p.dirX = dx; p.dirZ = dz; }
+    p.x = Math.max(-rooms.half, Math.min(rooms.half, p.x + dx*SPEED*dt));
+    p.z = Math.max(0, Math.min(rooms.depth, p.z + dz*SPEED*dt));
+    if (p.air) { p.jt += dt; if (p.jt >= p.jumpT) { p.air = false; p.jt = 0; } }
+    if (g.room.kind === 'party') {
+      const t = rooms.trampoline;
+      if (!p.air && dist(p,t) < t.r) { Object.assign(p, { air:true, jt:0, jumpT:1.1, jumpH:2.8, dance:false }); emit('bounce'); }
+    } else {
+      const c = rooms.chest;
+      // сундук твёрдый: медведь останавливается перед ним
+      if (dist(p,c) < 2) { const d = dist(p,c) || 1; p.x = c.x + (p.x-c.x)/d*2; p.z = c.z + (p.z-c.z)/d*2; }
+      if (dist(p,c) < 2.4 && !g.room.told) {
+        g.room.told = true;
+        const got = (g.data.chests ||= []);
+        if (got.includes(g.world)) emit('chestEmpty');
+        else { got.push(g.world); g.data.coins += chestCoins[g.world]; emit('chest', chestCoins[g.world]); }
+      }
+    }
+    if (p.z < .5 && Math.abs(p.x) < 1) leave();
+  }
+  g.toggleDance = () => { if (g.room?.kind === 'party' && !g.p.air) { g.p.dance = !g.p.dance; emit('dance', g.p.dance); } };
+
   g.safeSpot = () => {
     const danger = [g.enemy, ...g.bees];
     const clear = ([x,z]) => Math.min(...danger.map(d => dist({x,z}, d)));
@@ -95,12 +135,16 @@ export function createGame(data, emit = () => {}) {
     else { p.dying = 1.3; p.inv = 1.3; }        // брат и лава: возрождение
   }
 
-  g.jump = () => { if (!g.over && !g.p.dying && !g.p.air) { g.p.air = true; g.p.jt = 0; g.p.tree = false; emit('jump'); } };
-  g.toggleTree = () => { if (!g.over && !g.p.dying && !g.p.air) { g.p.tree = !g.p.tree; emit('tree', g.p.tree); } };
+  g.jump = () => { if (!g.over && !g.p.dying && !g.p.air) { Object.assign(g.p, { air:true, jt:0, jumpT:JUMP_TIME, jumpH:1.7, tree:false, dance:false }); emit('jump'); } };
+  g.toggleTree = () => { if (!g.room && !g.over && !g.p.dying && !g.p.air) { g.p.tree = !g.p.tree; emit('tree', g.p.tree); } };
 
   g.update = (dt, dx, dz) => {
     if (g.over) return;
     const p = g.p, e = g.enemy;
+    if (g.room) {
+      const k = Math.hypot(dx,dz); if (k > 1) { dx /= k; dz /= k; }
+      return updateRoom(dt, dx, dz);   // снаружи всё замирает
+    }
     if (p.dying > 0) {
       p.dying -= dt;
       if (p.dying <= 0) {
@@ -120,7 +164,9 @@ export function createGame(data, emit = () => {}) {
     p.x = Math.max(-bounds.x, Math.min(bounds.x, p.x + dx*SPEED*dt));
     p.z = Math.max(bounds.z1, Math.min(bounds.z2, p.z + dz*SPEED*dt));
     pushOut(p);
-    if (p.air) { p.jt += dt; if (p.jt >= JUMP_TIME) { p.air = false; p.jt = 0; } }
+    const door = DOORS.find(d => Math.abs(p.x-d.x) < d.w/2-.3 && p.z > d.z-d.d/2+.6 && p.z < d.z+d.d/2);
+    if (door) return enter(door);
+    if (p.air) { p.jt += dt; if (p.jt >= p.jumpT) { p.air = false; p.jt = 0; } }
     if (p.inv > 0) p.inv -= dt;
 
     g.keys.forEach(k => { if (!k.got && !p.tree && dist(p,k) < KEY_R) { k.got = true; emit('key', k); } });

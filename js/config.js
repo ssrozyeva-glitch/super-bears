@@ -4,15 +4,21 @@ export const worlds = {
            cages:[[-2,13],[3,23],[-4,34]], keys:[[-5,8],[5,18],[0,30]] },
   snow:  { name:'Снежная долина', price:50, reward:50,  sky:'#c4e2f4', ground:'#f1f7fb', road:'#b7cbdb', walk:'#dce9f2', leaf:'#5f8f88',
            cages:[[-3,14],[4,25],[-4,37]], keys:[[4,8],[-5,20],[2,32]] },
-  beach: { name:'Страшный пляж', price:50000, reward:100, sky:'#d8708a', ground:'#e8c583', road:'#a98457', walk:'#d2aa72', leaf:'#4f8a52',
+  beach: { name:'Страшный пляж', price:100, reward:100, sky:'#d8708a', ground:'#e8c583', road:'#a98457', walk:'#d2aa72', leaf:'#4f8a52',
            cages:[[-2,15],[4,27],[-4,39]], keys:[[4,8],[-5,21],[2,34]] }
 };
 // Дома: центр x, центр z, ширина, глубина, цвет стен, цвет крыши
 export const houses = [
   { x:-5.3, z:18, w:4.2, d:5, wall:'#f2c879', roof:'#b9503f' },
   { x:5.4,  z:31, w:4.6, d:5, wall:'#a9cfe0', roof:'#4d5f8a' },
-  { x:5.8,  z:10, w:4,   d:4, wall:'#f1a58c', roof:'#6f7f45' }
+  { x:5.8,  z:10, w:4,   d:4, wall:'#f1a58c', roof:'#6f7f45' },
+  { x:5.8,  z:40, w:4.6, d:4, wall:'#9b5de5', roof:'#f15bb5', party:true }
 ];
+// Скала с секретной дверью (такие же твёрдые стены, как у дома)
+export const secretRock = { x:-7, z:45, w:4, d:4 };
+// Комнаты за дверями: ширина от -half до half, глубина от 0 до depth
+export const rooms = { half:5, depth:10, trampoline:{ x:2.8, z:5.5, r:1.3 }, chest:{ x:0, z:7.5 } };
+export const chestCoins = { town:30, snow:60, beach:100 };
 // Ширина дверного проёма и толщина стен
 export const DOOR = 1.8, WALL_T = .2;
 // Твёрдые стены дома: прямоугольники [x1, x2, z1, z2]. Дверь смотрит в сторону старта.
