@@ -1,5 +1,5 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, houses, wallsOf, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
+import { worlds, skins, houses, wallsOf, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
 export const CATCH_R = 1.2, BEE_R = .8, KEY_R = 1.1, CAGE_R = 1.6;
@@ -116,6 +116,20 @@ export function createGame(data, emit = () => {}) {
   }
   g.toggleDance = () => { if (g.room?.kind === 'party' && !g.p.air) { g.p.dance = !g.p.dance; emit('dance', g.p.dance); } };
 
+  // Купить (если ещё не куплен) и надеть скин. Возвращает, сколько монет не хватает,
+  // или 'locked', если скин ещё закрыт.
+  g.wear = id => {
+    const skin = skins.find(s => s.id === id), owned = (g.data.skins ||= ['classic']);
+    if (skin.needsWin && !g.data.wins) return 'locked';
+    if (!owned.includes(id)) {
+      if (g.data.coins < skin.price) return skin.price - g.data.coins;
+      g.data.coins -= skin.price; owned.push(id);
+    }
+    g.data.skin = id;
+    emit('skin', id);
+    return 0;
+  };
+
   g.safeSpot = () => {
     const danger = [g.enemy, ...g.bees];
     const clear = ([x,z]) => Math.min(...danger.map(d => dist({x,z}, d)));
@@ -187,7 +201,8 @@ export function createGame(data, emit = () => {}) {
       b.x += Math.sin(b.t*.7)*dt*.25;
       b.z += Math.cos(b.t*.8)*dt*.25;
       if (b.bite > 0) b.bite -= dt;
-      if (!p.tree && p.inv <= 0 && dist(p,b) < BEE_R) { b.bite = .6; hurt('bee'); }
+      // Игроку за брата пчёлы не страшны.
+      if (g.data.skin !== 'brother' && !p.tree && p.inv <= 0 && dist(p,b) < BEE_R) { b.bite = .6; hurt('bee'); }
     });
     if (g.over) return;
 

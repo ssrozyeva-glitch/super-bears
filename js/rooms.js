@@ -10,7 +10,7 @@ export function dance(bear, t, phase = 0) {
   legs[0].rotation.x = a*.4; legs[1].rotation.x = -a*.4;
 }
 
-export function createRoom(kind, { bears, healed, opened }) {
+export function createRoom(kind, { bears, healed, asBrother, opened }) {
   const scene = new THREE.Scene(), party = kind === 'party';
   scene.background = new THREE.Color(party ? '#241046' : '#14121c');
   scene.add(new THREE.HemisphereLight(party ? '#d9b8ff' : '#9fb4ff', '#3a2a30', party ? 1.6 : 2.6));
@@ -52,7 +52,8 @@ export function createRoom(kind, { bears, healed, opened }) {
     const guests = spots.slice(0, Math.min(bears, spots.length)).map(([x,z],i) => {
       const c = makeBear({ fur:'#d59a5c', scarf:scarves[i%5] }); c.scale.setScalar(.62); c.position.set(x,0,-z); scene.add(c); return c;
     });
-    if (healed) { const b = makeHealed(); b.scale.setScalar(1.6); b.position.set(-4,0,-9.2); scene.add(b); guests.push(b); }
+    // если играем за брата, вместо него на тусовке танцует наш обычный медведь
+    if (healed) { const b = asBrother ? makeBear() : makeHealed(); b.scale.setScalar(asBrother ? 1 : 1.6); b.position.set(-4,0,-9.2); scene.add(b); guests.push(b); }
     step = t => {
       tiles.forEach((m,i) => m.material.color.set(colors[(i*3 + Math.floor(t*2.2)) % 5]).multiplyScalar(.8));
       disco.rotation.y = t*1.2;

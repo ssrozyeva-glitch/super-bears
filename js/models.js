@@ -25,7 +25,7 @@ export function cyl(color, r1, r2, h, x=0, y=0, z=0, parent, seg=12) {
 }
 
 // Медведь смотрит в сторону +Z. Рост около 1.7 м.
-export function makeBear({ fur='#b06f3c', light='#f0cf9f', paw='#7c4a28', scarf='#e8392f', eye='#1c130d' } = {}) {
+export function makeBear({ fur='#b06f3c', light='#f0cf9f', paw='#7c4a28', scarf='#e8392f', eye='#1c130d', ear=fur } = {}) {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   ball(fur, .48,.56,.42, 0,.78,0, body);
@@ -35,7 +35,7 @@ export function makeBear({ fur='#b06f3c', light='#f0cf9f', paw='#7c4a28', scarf=
   ball(light, .2,.15,.17, 0,-.1,.31, head);
   ball(paw, .08,.06,.05, 0,-.05,.47, head);
   for (const s of [-1,1]) {
-    ball(fur, .17,.17,.09, s*.3,.32,-.02, head);
+    ball(ear, .17,.17,.09, s*.3,.32,-.02, head);
     ball(light, .09,.09,.05, s*.3,.32,.05, head);
     ball(eye, .055,.065,.04, s*.15,.06,.35, head);
   }
