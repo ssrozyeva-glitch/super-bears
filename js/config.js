@@ -24,6 +24,15 @@ export const supabase = {
   url: 'https://fjybpucygxdplkkgcjaq.supabase.co',
   key: 'sb_publishable_gd52MBzxe2YDg2lvJMIz4Q_HffO0R9t'
 };
+// Секреты и сюрпризы в городе (во всех мирах на одних местах)
+export const secrets = {
+  goldKey:   { x:6.2,  z:13.8 },   // спрятан за домом
+  goldChest: { x:7.4,  z:20.5 },
+  mushroom:  { x:-3.8, z:30.5 },
+  rainbow:   { x:-6.5, z:10.5 }
+};
+export const GOLD_REWARD = 50, RAIN_REWARD = 20;
+export const GROW_TIME = 8, MUSHROOM_WAIT = 20, DANCE_TIME = 2;
 // Дома: центр x, центр z, ширина, глубина, цвет стен, цвет крыши
 export const houses = [
   { x:-5.3, z:18, w:4.2, d:5, wall:'#f2c879', roof:'#b9503f' },

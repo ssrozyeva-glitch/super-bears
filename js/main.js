@@ -49,13 +49,21 @@ function on(type, v) {
   if (type === 'leave') { setTreeButton(false); say('Ты снова в городе', 1.5); }
   if (type === 'chest') { save(); say(`Сундук с монетами! +${v}`, 3.5); }
   if (type === 'chestEmpty') say('Сундук уже пуст', 2);
+  if (type === 'goldKey') say('Золотой ключ! Найди золотой сундук', 3.5);
+  if (type === 'goldLocked') say('Сундук заперт. Где-то спрятан золотой ключ', 3.5);
+  if (type === 'goldChest') { save(); say(`Золотой сундук открыт! +${v} монет`, 3.5); }
+  if (type === 'grow') say('Волшебный гриб! Ты огромный, пчёлы не страшны', 3);
+  if (type === 'shrink') say('Ты снова обычного размера', 1.8);
+  if (type === 'spot') { setTreeButton(v); if (v) say('Здесь хочется танцевать!', 2.5); }
+  if (type === 'rain') { save(); scene.celebrate(); say(`Дождь из монет! +${v}`, 3.5); }
+  if (type === 'rainEmpty') say('Радуга уже отдала свои монеты', 2.5);
   if (type === 'skin') { save(); scene.setSkin(v); }
   if (type === 'retry') { $('retry').hidden = true; say('Финал продолжается!', 2); }
 }
 const treeHTML = $('tree').innerHTML;
 const danceHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h8v4.3a3.5 3.5 0 1 0 2 3.2V3z"/></svg><span>Танцевать</span>';
 function setTreeButton(party) { $('tree').innerHTML = party ? danceHTML : treeHTML; }
-const action = () => game.room ? game.toggleDance() : game.toggleTree();
+const action = () => game.room || game.onRainbow ? game.toggleDance() : game.toggleTree();
 scene.setSkin(data.skin);
 game = createGame(data, on);
 on('start', worlds[game.world]);

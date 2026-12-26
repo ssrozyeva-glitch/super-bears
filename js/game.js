@@ -1,5 +1,5 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, skins, houses, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
+import { worlds, skins, houses, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds, secrets, GOLD_REWARD, RAIN_REWARD, GROW_TIME, MUSHROOM_WAIT, DANCE_TIME } from './config.js';
 import { pushOut, clear, waypoint, BROTHER_R } from './path.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
@@ -9,6 +9,7 @@ const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 export const LAVA_HITS = 3, STUN_TIME = 2.5, PETAL_R = 1.1, CURE_R = 2.2;
 const inLava = (a, l) => a.x > l.x1 && a.x < l.x2 && a.z > l.z1 && a.z < l.z2;
 export const BEAR_R = .38;
+export const GIANT_R = .65;   // большой медведь всё ещё проходит в дверь
 const DOORS = [{ ...houses.find(h => h.party), kind:'party' }, { ...secretRock, kind:'cave' }];
 
 export function createGame(data, emit = () => {}) {
@@ -27,6 +28,9 @@ export function createGame(data, emit = () => {}) {
     g.final = null;      // null → 'fight' → 'petals' → 'cured'
     g.hits = 0;
     g.petals = [];
+    g.goldKey = false;                // золотой ключ у медведя
+    g.grow = 0; g.shroomWait = 0;     // волшебный гриб
+    g.onRainbow = false; g.danced = 0; g.near = {};
     emit('start', w);
   };
 
@@ -39,6 +43,7 @@ export function createGame(data, emit = () => {}) {
     Object.assign(g.enemy, { x:0, z:36, moving:false, stun:0 });
     g.over = false;
     g.room = null;
+    g.grow = 0;
     emit('retry');
   };
 
@@ -74,6 +79,7 @@ export function createGame(data, emit = () => {}) {
   // Комната: войти через дверь, выйти через дверь.
   function enter(door) {
     g.room = { kind:door.kind, door, told:false };
+    g.onRainbow = false;
     Object.assign(g.p, { x:0, z:1.6, tree:false, air:false, jt:0, dance:false, moving:false, dirX:0, dirZ:1 });
     emit('enter', door.kind);
   }
@@ -106,7 +112,10 @@ export function createGame(data, emit = () => {}) {
     }
     if (p.z < .5 && Math.abs(p.x) < 1) leave();
   }
-  g.toggleDance = () => { if (g.room?.kind === 'party' && !g.p.air) { g.p.dance = !g.p.dance; emit('dance', g.p.dance); } };
+  g.toggleDance = () => {
+    const can = g.room ? g.room.kind === 'party' : g.onRainbow && !g.over && !g.p.dying;
+    if (can && !g.p.air) { g.p.dance = !g.p.dance; g.p.tree = false; g.danced = 0; emit('dance', g.p.dance); }
+  };
 
   // Купить (если ещё не куплен) и надеть скин. Возвращает, сколько монет не хватает,
   // или 'locked', если скин ещё закрыт.
@@ -132,16 +141,47 @@ export function createGame(data, emit = () => {}) {
     return ok[0] || [...SAFE_SPOTS].sort((a,b) => clear(b) - clear(a))[0];
   };
 
+  // Секреты: золотой ключ и сундук, гриб, радуга.
+  function updateSecrets(dt) {
+    const p = g.p, d = g.data;
+    const opened = (d.golden || []).includes(g.world);
+    if (!opened && !g.goldKey && !p.tree && dist(p, secrets.goldKey) < KEY_R) { g.goldKey = true; emit('goldKey'); }
+    const atChest = !p.tree && dist(p, secrets.goldChest) < 1.6;
+    if (atChest && !g.near.chest) {
+      if (opened) emit('chestEmpty');
+      else if (!g.goldKey) emit('goldLocked');
+      else { (d.golden ||= []).push(g.world); d.coins += GOLD_REWARD; g.goldKey = false; emit('goldChest', GOLD_REWARD); }
+    }
+    g.near.chest = atChest;
+
+    if (g.grow > 0) {
+      g.grow -= dt;
+      if (g.grow <= 0) { g.grow = 0; g.shroomWait = MUSHROOM_WAIT; emit('shrink'); }
+    } else if (g.shroomWait > 0) g.shroomWait -= dt;
+    else if (!p.tree && dist(p, secrets.mushroom) < 1) { g.grow = GROW_TIME; pushOut(p, GIANT_R); emit('grow'); }
+
+    const on = dist(p, secrets.rainbow) < 1.5;
+    if (on !== g.onRainbow) { g.onRainbow = on; if (!on) { p.dance = false; g.danced = 0; } emit('spot', on); }
+    if (on && p.dance) {
+      const before = g.danced; g.danced += dt;
+      if (before < DANCE_TIME && g.danced >= DANCE_TIME) {
+        if ((d.rainbow || []).includes(g.world)) emit('rainEmpty');
+        else { (d.rainbow ||= []).push(g.world); d.coins += RAIN_REWARD; emit('rain', RAIN_REWARD); }
+      }
+    }
+  }
+
   function hurt(cause) {
     const p = g.p;
-    p.lives--; p.tree = false;
+    p.lives--; p.tree = false; p.dance = false;
+    if (g.grow > 0) { g.grow = 0; g.shroomWait = MUSHROOM_WAIT; }
     emit('hurt', cause);
     if (p.lives <= 0) { g.over = true; emit('over'); return; }
     if (cause === 'bee') p.inv = 1.8;           // укус: остаёмся на месте
     else { p.dying = 1.3; p.inv = 1.3; }        // брат и лава: возрождение
   }
 
-  g.jump = () => { if (!g.over && !g.p.dying && !g.p.air) { Object.assign(g.p, { air:true, jt:0, jumpT:JUMP_TIME, jumpH:1.7, tree:false, dance:false }); emit('jump'); } };
+  g.jump = () => { if (!g.over && !g.p.dying && !g.p.air) { Object.assign(g.p, { air:true, jt:0, jumpT:JUMP_TIME, jumpH:1.7, tree:false, dance:false }); g.danced = 0; emit('jump'); } };
   g.toggleTree = () => { if (!g.room && !g.over && !g.p.dying && !g.p.air) { g.p.tree = !g.p.tree; emit('tree', g.p.tree); } };
 
   g.update = (dt, dx, dz) => {
@@ -165,11 +205,12 @@ export function createGame(data, emit = () => {}) {
     p.moving = m > .05;
     if (p.moving) {
       if (p.tree) { p.tree = false; emit('tree', false); }
+      p.dance = false; g.danced = 0;
       p.dirX = dx; p.dirZ = dz;
     }
     p.x = Math.max(-bounds.x, Math.min(bounds.x, p.x + dx*SPEED*dt));
     p.z = Math.max(bounds.z1, Math.min(bounds.z2, p.z + dz*SPEED*dt));
-    pushOut(p, BEAR_R);
+    pushOut(p, g.grow > 0 ? GIANT_R : BEAR_R);
     const door = DOORS.find(d => Math.abs(p.x-d.x) < d.w/2-.3 && p.z > d.z-d.d/2+.6 && p.z < d.z+d.d/2);
     if (door) return enter(door);
     if (p.air) { p.jt += dt; if (p.jt >= p.jumpT) { p.air = false; p.jt = 0; } }
@@ -187,6 +228,8 @@ export function createGame(data, emit = () => {}) {
       if (g.cages.every(x => x.open)) startFinal();
     });
 
+    updateSecrets(dt);
+
     // Пчёлы кружат на месте и не преследуют.
     g.bees.forEach(b => {
       b.t += dt;
@@ -194,7 +237,7 @@ export function createGame(data, emit = () => {}) {
       b.z += Math.cos(b.t*.8)*dt*.25;
       if (b.bite > 0) b.bite -= dt;
       // Игроку за брата пчёлы не страшны.
-      if (g.data.skin !== 'brother' && !p.tree && p.inv <= 0 && dist(p,b) < BEE_R) { b.bite = .6; hurt('bee'); }
+      if (g.data.skin !== 'brother' && !(g.grow > 0) && !p.tree && p.inv <= 0 && dist(p,b) < BEE_R) { b.bite = .6; hurt('bee'); }
     });
     if (g.over) return;
 
