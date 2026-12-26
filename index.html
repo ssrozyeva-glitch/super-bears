@@ -15,7 +15,8 @@
   <div id="world"><span id="worldname">Черепахоград</span> · x<span id="mult">1.00</span></div>
 </div>
 <div id="goal" class="panel"></div>
-<div id="menu"><button id="leader" class="small"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v5M8 20h8"/></svg><span>Лидеры</span></button><button id="wardrobe" class="small"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 3L2 7l2.500 5L7 11v10h10V11l2.500 1L22 7l-6-4a4 4 0 0 1-8 0z"/></svg><span>Гардероб</span></button><button id="account" class="small"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM3 21c1-5 5-6 9-6s8 1 9 6z"/></svg><span>Аккаунт</span></button></div>
+<div id="menu"><button id="leader" class="small" aria-label="Лидеры" title="Лидеры"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v5M8 20h8"/></svg><span>Лидеры</span></button><button id="wardrobe" class="small" aria-label="Гардероб" title="Гардероб"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 3L2 7l2.500 5L7 11v10h10V11l2.500 1L22 7l-6-4a4 4 0 0 1-8 0z"/></svg><span>Гардероб</span></button><button id="account" class="small" aria-label="Аккаунт" title="Аккаунт"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM3 21c1-5 5-6 9-6s8 1 9 6z"/></svg><span>Аккаунт</span></button><button id="friends" class="small" aria-label="Друзья" title="Друзья"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm9 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM1 20c.5-4 3.5-6 7-6s6.500 2 7 6zm15 0c-.2-2.3-1-4-2.500-5.3 1-.5 2.2-.7 3.500-.7 3 0 5.500 2 6 6z"/></svg><span>Друзья</span></button></div>
+<ul id="players" hidden></ul>
 <div id="msg" role="status"></div>
 <div id="warn"></div>
 <div id="pointer"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2l9 13h-6v7H9v-7H3z"/></svg><b>Брат</b></div>
@@ -40,6 +41,14 @@
 <div class="row"><button id="signin">Войти</button><button id="register">Создать аккаунт</button></div></form>
 <div id="profile" hidden><p>Вы вошли как <b id="who"></b></p><button id="logout" type="button">Выйти</button></div>
 <p id="accountnote" role="status"></p></div></div>
+<div class="overlay" id="friendsModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Играть с друзьями</h2>
+<form id="lobby"><p>Один создаёт комнату и говорит друзьям код. У каждого свои ключи, клетки, жизни и брат.</p>
+<label for="mpname">Игровое имя (не настоящая фамилия)</label><input id="mpname" maxlength="16" autocomplete="off">
+<button type="button" id="create">Создать комнату</button>
+<label for="code">Или введите код друга</label><div class="row"><input id="code" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="1234"><button id="join-room">Войти</button></div></form>
+<div id="inroom" hidden><p>Код комнаты: <b id="roomcode"></b></p><ul id="roomlist"></ul><div class="row"><button id="race" type="button">Начать гонку</button><button id="leave" type="button">Выйти из комнаты</button></div>
+<p><small>Гонка начнёт игру заново у всех, кто в комнате.</small></p></div>
+<p id="roomnote" role="status"></p></div></div>
 <div class="overlay" id="rebirthModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Перерождение</h2><p>Увеличивает награду за спасение медведей.</p><div id="rebirthdata"></div></div></div>
 <script type="module" src="js/main.js"></script>
 </body>

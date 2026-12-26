@@ -45,9 +45,14 @@ button:disabled{opacity:.55;cursor:default}
 .card button{width:100%;margin-top:8px}
 table{width:100%;text-align:left}
 #joinform div{display:flex;gap:8px;margin-top:4px}
-#login,#password{display:block;box-sizing:border-box;width:100%;margin:4px 0 10px;font:inherit;font-size:16px;padding:8px 10px;border:2px solid #1d342840;border-radius:12px;user-select:text;-webkit-user-select:text}
+#login,#password,#mpname,#code{display:block;box-sizing:border-box;width:100%;margin:4px 0 10px;font:inherit;font-size:16px;padding:8px 10px;border:2px solid #1d342840;border-radius:12px;user-select:text;-webkit-user-select:text}
 .row{display:flex;gap:8px;flex-wrap:wrap}
-@media (max-width:420px){#menu{gap:5px}#menu button{padding-inline:8px}}
+#code{width:110px;margin:4px 0 0}
+#lobby label{display:block;margin-top:10px}
+#roomcode{font-size:28px;letter-spacing:4px}
+#players{position:fixed;z-index:3;right:max(10px,env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));margin:0;padding:6px 10px;list-style:none;background:#fffdf5e8;border-radius:12px;font-size:12px;font-weight:700;max-width:42vw;pointer-events:none;overflow-wrap:anywhere}
+#players .code{opacity:.65}
+@media (max-width:600px){#menu button span{display:none}#menu button{min-width:44px;justify-content:center}}
 #nick{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border:2px solid #1d342840;border-radius:12px;user-select:text;-webkit-user-select:text}
 tr.me{background:#ffe9a8;font-weight:800}
 #leaderdata{overflow-x:auto}#leaderdata td:nth-child(2){width:45%;word-break:break-word}
