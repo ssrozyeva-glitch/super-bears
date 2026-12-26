@@ -1,6 +1,7 @@
 // Связывает правила, картинку, интерфейс и управление.
 import { worlds, skins, supabase } from './config.js';
-import { createRating } from './rating.js';
+import { createRating, LOGIN_RULE, cleanLogin } from './rating.js';
+import { createSync } from './sync.js';
 import { portrait } from './skins.js';
 import { createGame } from './game.js';
 import { createScene, KEY_COLORS } from './scene.js';
@@ -10,12 +11,19 @@ const SK = 'superBears07';   // тот же ключ, что и раньше: п
 let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], chests:[], skins:['classic'], skin:'classic', name:'Игрок' };
 try { data = { ...data, ...JSON.parse(localStorage.getItem(SK) || '{}') }; } catch {}
 const rating = createRating(supabase);
-let sending = 0;
+const sync = createSync(rating);
+let sending = 0, saving = 0, reloading = false;
 const save = () => {
+  if (reloading) return;   // не затираем прогресс, только что загруженный из аккаунта
   try { localStorage.setItem(SK, JSON.stringify(data)); } catch {}
+  if (rating.login) {
+    sync.changed(); clearTimeout(saving);
+    saving = setTimeout(() => sync.push(data).then(() => accountNote('Прогресс сохранён в аккаунте'), () => accountNote('Пока не получилось сохранить в аккаунт, попробуем позже')), 1500);
+  }
   // в общий рейтинг попадают только те, кто сам нажал «Участвовать»
   if (data.online) { clearTimeout(sending); sending = setTimeout(() => rating.send(data.name, data).catch(() => {}), 1500); }
 };
+const reload = () => { reloading = true; location.reload(); };
 const mults = [1,1.25,1.5,1.75,2], rebirthCosts = [500,1000,2000,4000];
 
 let scene;
@@ -148,6 +156,50 @@ $('joinform').onsubmit = async e => {
   } catch { $('leadernote').textContent = 'Не получилось записать в рейтинг. Проверьте интернет и попробуйте ещё раз.'; }
   $('join').disabled = false;
 };
+// аккаунт
+function accountNote(text) { $('accountnote').textContent = text; }
+function accountView() {
+  const name = rating.login;
+  $('loginform').hidden = !!name; $('profile').hidden = !name;
+  if (name) $('who').textContent = name;
+}
+const errors = {
+  user_already_exists:'Такой логин уже занят. Придумайте другой или нажмите «Войти»',
+  invalid_credentials:'Неверный логин или пароль',
+  weak_password:'Пароль слишком простой. Придумайте подлиннее',
+  over_request_rate_limit:'Слишком много попыток. Подождите несколько минут',
+  confirm_on:'Аккаунты ещё не настроены: в Supabase нужно выключить Confirm email'
+};
+const failText = e => errors[e.code] || (e.status ? `Не получилось. Код ошибки: ${e.code || e.status}` : 'Нет связи с сервером. Проверьте интернет');
+$('account').onclick = () => {
+  accountView(); accountNote(rating.login ? 'Прогресс сохраняется сам' : '');
+  $('accountModal').hidden = false;
+};
+$('loginform').onsubmit = async e => {
+  e.preventDefault();
+  const name = cleanLogin($('login').value), password = $('password').value, isNew = e.submitter?.id === 'register';
+  if (!LOGIN_RULE.test(name)) return accountNote('Логин: от 3 до 15 букв или цифр, без пробелов');
+  if (password.length < 6) return accountNote('Пароль: не меньше 6 знаков');
+  const buttons = [...$('loginform').querySelectorAll('button')];
+  buttons.forEach(b => b.disabled = true); accountNote('Подождите…');
+  try {
+    if (isNew) {
+      if (data.name === 'Игрок') data.name = name;
+      await sync.register(name, password, data);
+      if (data.online) rating.send(data.name, data).catch(() => {});
+      save(); accountView(); accountNote('Аккаунт создан, прогресс сохранён');
+    } else if (await sync.login(name, password, data)) return reload();
+    else { accountView(); accountNote('Вы вошли'); }
+    $('password').value = '';
+  } catch (err) { accountView(); accountNote(failText(err)); }
+  buttons.forEach(b => b.disabled = false);
+};
+$('logout').onclick = async () => {
+  clearTimeout(saving); $('logout').disabled = true; accountNote('Сохраняю…');
+  try { await sync.logout(data); return reload(); }
+  catch (err) { accountNote('Не получилось сохранить прогресс, поэтому вы остались в аккаунте. ' + failText(err)); }
+  $('logout').disabled = false;
+};
 $('rebirth').onclick = () => {
   const n = data.rebirth + 1, el = $('rebirthdata');
   if (n > 4) el.innerHTML = '<b>Максимальный множитель x2.00 достигнут!</b>';
@@ -256,4 +308,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+sync.start(data).then(changed => changed && reload(), () => {});
 if (location.hash === '#debug') window.__game = game;
