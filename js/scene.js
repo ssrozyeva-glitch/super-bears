@@ -356,7 +356,9 @@ export function createScene(canvas) {
     // брат
     const dist = Math.hypot(p.x-e.x, p.z-e.z);
     brother.position.set(e.x, 0, -e.z);
-    brother.rotation.y = Math.atan2(p.x-e.x, -(p.z-e.z));
+    // смотрит туда, куда идёт (в обход стены), а рядом с медведем — на него
+    const look = e.moving && e.dirX !== undefined && Math.hypot(p.x-e.x, p.z-e.z) > 2.5;
+    brother.rotation.y = look ? Math.atan2(e.dirX, -e.dirZ) : Math.atan2(p.x-e.x, -(p.z-e.z));
     walk(brother, time, e.moving && !g.over, 5);
     // в лаве брат проваливается и трясётся; побеждённый сидит и ждёт лекарство
     const stunned = e.stun > 0 && g.final === 'fight';
