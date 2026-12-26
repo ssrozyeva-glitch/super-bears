@@ -151,6 +151,38 @@ export function makeCage(color) {
   return g;
 }
 
+// Золотой сундук в городе.
+export function makeGoldChest() {
+  const g = new THREE.Group(), gold = mat('#ffd23f', { emissive:'#8a6400' });
+  box(0, 1.2,.6,.8, 0,.3,0, g, gold);
+  for (const s of [-.45,.45]) box('#8a5330', .12,.64,.84, s,.32,0, g);
+  const lid = new THREE.Group(); lid.position.set(0,.6,-.4); g.add(lid);
+  box(0, 1.2,.26,.8, 0,.13,.4, lid, gold);
+  for (const s of [-.45,.45]) box('#8a5330', .12,.3,.84, s,.13,.4, lid);
+  box('#5b3b2e', .2,.24,.08, 0,.02,.82, lid);
+  g.userData = { lid };
+  return g;
+}
+
+export function makeMushroom() {
+  const g = new THREE.Group();
+  cyl('#fff3dc', .17,.24,.6, 0,.3,0, g);
+  const cap = ball('#e8323c', .55,.34,.55, 0,.68,0, g, mat('#e8323c', { emissive:'#5a0a10' }));
+  cap.castShadow = true;
+  for (const [x,y,z] of [[0,1,0],[.3,.89,.2],[-.3,.89,.18],[.22,.89,-.3],[-.2,.9,-.28],[0,.82,.45]]) ball('#ffffff', .09,.05,.09, x,y,z, g);
+  for (const s of [-1,1]) ball('#1c130d', .035,.05,.025, s*.08,.34,.21, g);
+  return g;
+}
+
+export function makeRainbow() {
+  const g = new THREE.Group();
+  ['#ff4d6d','#ffa23f','#ffe14d','#4fd16a','#3f9cff','#9a63e8'].forEach((c,i) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(1.7 - i*.12, .06, 8, 40, Math.PI), new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:.75 }));
+    g.add(arc);
+  });
+  return g;
+}
+
 export function makeTreeForm(leaf) {
   const g = new THREE.Group();
   cyl('#8a5a34', .2,.3,1, 0,.5,0, g);

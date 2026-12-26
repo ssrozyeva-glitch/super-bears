@@ -1,7 +1,7 @@
 // Картинка: город, камера и анимация. Правила игры сюда не входят.
 import * as THREE from '../vendor/three.module.min.js';
-import { KEY_COLORS, houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
-import { mat, ball, box, cyl, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { KEY_COLORS, houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T, secrets } from './config.js';
+import { mat, ball, box, cyl, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm, makeGoldChest, makeMushroom, makeRainbow } from './models.js';
 import { makeSkin } from './skins.js';
 import { createRoom, dance } from './rooms.js';
 import { themes, decorate, skyTexture, pine, palm } from './themes.js';
@@ -27,6 +27,7 @@ export function createScene(canvas) {
   sun.shadow.bias = -.001;
   scene.add(sun, sun.target);
 
+  let goldKey, goldChest, mushroom, rain = [], rainTime = 0;
   let skin = 'classic', room = null, roomKind = null, roomBear, finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
   const cam = { back:8, h:5.4, inside:-1, x:0 };
   let facing = Math.PI, time = 0;
@@ -255,6 +256,16 @@ export function createScene(canvas) {
       disc(KEY_COLORS[i], .55, .45, k, .07);
       k.userData.key = key; return k;
     });
+    // секреты
+    goldKey = new THREE.Group(); goldKey.add(makeKey('#ffd700')); goldKey.position.set(secrets.goldKey.x, 0, -secrets.goldKey.z); world.add(goldKey);
+    disc('#ffd700', .45, .45, goldKey, .07);
+    goldChest = makeGoldChest(); goldChest.position.set(secrets.goldChest.x, 0, -secrets.goldChest.z); goldChest.rotation.y = -.5; world.add(goldChest);
+    disc('#ffe27a', 1.1, .4, goldChest, .06);
+    mushroom = makeMushroom(); mushroom.position.set(secrets.mushroom.x, 0, -secrets.mushroom.z); world.add(mushroom);
+    const bow = makeRainbow(); bow.position.set(secrets.rainbow.x, 0, -secrets.rainbow.z - .6); world.add(bow);
+    disc('#fff6c8', 1.2, .55, world, .065).position.set(secrets.rainbow.x, .065, -secrets.rainbow.z);
+    rain = Array.from({ length:36 }, () => { const c = ball('#ffd23f', .14,.14,.045, 0,0,0, world, mat('#ffd23f', { emissive:'#a87d00' })); c.visible = false; return c; });
+    rainTime = 0;
     guide = new THREE.Group(); world.add(guide);
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(.26,.6,3), new THREE.MeshBasicMaterial({ color:'#ffffff' }));
     arrow.rotation.x = -Math.PI/2; arrow.scale.z = .25; arrow.position.set(0,.14,-1.45); guide.add(arrow);
@@ -344,6 +355,9 @@ export function createScene(canvas) {
     const jumpY = p.air ? Math.sin(p.jt/p.jumpT*Math.PI)*p.jumpH : 0;
     const blink = p.lives < 3 && p.inv > 0 && !p.dying && !g.over && Math.floor(time*9)%2 === 0;
     bear.position.set(p.x, jumpY, -p.z); bear.rotation.y = facing;
+    // после гриба медведь плавно растёт, потом уменьшается
+    const size = .92*(bear.userData.size || 1)*(g.grow > 0 ? 1.7 : 1);
+    bear.scale.setScalar(bear.scale.x + (size - bear.scale.x)*Math.min(1, dt*6));
     bear.visible = !p.tree && !blink;
     treeForm.position.set(p.x, 0, -p.z); treeForm.visible = p.tree && !blink;
     walk(bear, time, p.moving && !p.air);
@@ -352,7 +366,21 @@ export function createScene(canvas) {
     const down = p.dying > 0 || g.over;
     bear.userData.body.rotation.x = down ? -1.25 : 0;
     if (down) bear.userData.body.position.y = .1;
+    if (p.dance) { dance(bear, time); bear.rotation.y = facing + Math.sin(time*2.5)*1.2; }
     ring.position.set(p.x, .08, -p.z);
+    // секреты
+    const opened = (g.data.golden || []).includes(g.world);
+    goldKey.visible = !opened && !g.goldKey;
+    goldKey.children[0].position.y = .9 + Math.sin(time*3)*.12; goldKey.children[0].rotation.y = time*2;
+    goldChest.userData.lid.rotation.x = opened ? -1.9 : 0;
+    mushroom.visible = !(g.grow > 0) && !(g.shroomWait > 0);
+    mushroom.scale.setScalar(1 + Math.sin(time*4)*.05);
+    if (rainTime > 0) rainTime -= dt;
+    rain.forEach((c,i) => {
+      c.visible = rainTime > 0;
+      c.position.set(p.x + Math.sin(i*2.4)*(1 + i%5*.5), (6 - (time*3.5 + i*.7)%6), -p.z + Math.cos(i*2.4)*(1 + i%4*.5));
+      c.rotation.y = time*5 + i;
+    });
     // брат
     const dist = Math.hypot(p.x-e.x, p.z-e.z);
     brother.position.set(e.x, 0, -e.z);
@@ -441,5 +469,5 @@ export function createScene(canvas) {
     const v = new THREE.Vector3(x, y, -z).project(camera);
     return { x:(v.x+1)/2*innerWidth, y:(1-v.y)/2*innerHeight, on: v.z < 1 && Math.abs(v.x) < .92 && Math.abs(v.y) < .88 };
   }
-  return { build, render, screen, setSkin, camera };
+  return { build, render, screen, setSkin, celebrate:() => { rainTime = 3.5; }, camera };
 }
