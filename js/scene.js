@@ -1,11 +1,12 @@
 // Картинка: город, камера и анимация. Правила игры сюда не входят.
 import * as THREE from '../vendor/three.module.min.js';
-import { houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
-import { mat, ball, box, cyl, makeBear, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { KEY_COLORS, houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T } from './config.js';
+import { mat, ball, box, cyl, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm } from './models.js';
+import { makeSkin } from './skins.js';
 import { createRoom, dance } from './rooms.js';
 import { themes, decorate, skyTexture, pine, palm } from './themes.js';
 
-export const KEY_COLORS = ['#ff4d6d', '#2f8cff', '#ffb000'];
+export { KEY_COLORS };
 const WALL_H = 3.2;
 const ROCK = secretRock;
 const TREES = [[-8.4,4],[8.3,3],[-6,8],[-8.6,12],[8.7,16],[-8.8,22],[3.9,17],[8.6,23],[-4.6,28],[9.3,36],[-8.4,36],[-8.7,40.5],[7.2,45],[3.8,46]];
@@ -26,7 +27,7 @@ export function createScene(canvas) {
   sun.shadow.bias = -.001;
   scene.add(sun, sun.target);
 
-  let room = null, roomKind = null, roomBear, finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
+  let skin = 'classic', room = null, roomKind = null, roomBear, finalPool, petals = [], healed, animate = null, id = 'town', world, bear, treeForm, brother, bees = [], cages = [], keys = [], guide, brotherRing, lavaTex, ring;
   const cam = { back:8, h:5.4, inside:-1, x:0 };
   let facing = Math.PI, time = 0;
 
@@ -232,7 +233,7 @@ export function createScene(canvas) {
 
     // персонажи
     ring = disc('#fff6a8', .72, .5, world);
-    bear = makeBear(); bear.scale.setScalar(.92); world.add(bear);
+    bear = makeSkin(skin); bear.scale.setScalar(.92*(bear.userData.size || 1)); world.add(bear);
     treeForm = id === 'town' ? makeTreeForm(w.leaf) : new THREE.Group(); world.add(treeForm);
     if (id !== 'town') {
       (id === 'snow' ? pine : palm)(0, 0, treeForm, id === 'snow' ? .75 : .8);
@@ -245,8 +246,8 @@ export function createScene(canvas) {
       b.userData.shadow = disc('#000000', .25, .28, world, .055);
       return b;
     });
-    cages = [0,1,2].map(i => { const c = makeCage(KEY_COLORS[i]); world.add(c); return c; });
-    keys = [0,1,2].map(i => {
+    cages = worlds[id].cages.map((_,i) => { const c = makeCage(KEY_COLORS[i]); world.add(c); return c; });
+    keys = worlds[id].keys.map((_,i) => {
       const k = new THREE.Group(), key = makeKey(KEY_COLORS[i]); k.add(key); world.add(k);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,5,16,1,true),
         new THREE.MeshBasicMaterial({ color:KEY_COLORS[i], transparent:true, opacity:.22, depthWrite:false, side:THREE.DoubleSide }));
@@ -305,8 +306,8 @@ export function createScene(canvas) {
     if (roomKind !== g.room) {
       room?.dispose();
       roomKind = g.room;
-      room = createRoom(g.room.kind, { bears:g.data.bears, healed:g.data.wins > 0, opened:g.data.chests?.includes(g.world) });
-      roomBear = makeBear(); room.scene.add(roomBear);
+      room = createRoom(g.room.kind, { bears:g.data.bears, healed:g.data.wins > 0, asBrother:skin === 'brother', opened:g.data.chests?.includes(g.world) });
+      roomBear = makeSkin(skin); roomBear.scale.setScalar(roomBear.userData.size || 1); room.scene.add(roomBear);
       facing = Math.PI;
     }
     if (p.moving) {
@@ -427,10 +428,16 @@ export function createScene(canvas) {
     renderer.render(scene, camera);
   }
 
+  function setSkin(id) {
+    skin = id;
+    if (bear) { world.remove(bear); bear = makeSkin(id); bear.scale.setScalar(.92*(bear.userData.size || 1)); world.add(bear); }
+    if (roomBear && room) { room.scene.remove(roomBear); roomBear = makeSkin(id); roomBear.scale.setScalar(roomBear.userData.size || 1); room.scene.add(roomBear); }
+  }
+
   // Точка мира -> точка на экране.
   function screen(x, y, z) {
     const v = new THREE.Vector3(x, y, -z).project(camera);
     return { x:(v.x+1)/2*innerWidth, y:(1-v.y)/2*innerHeight, on: v.z < 1 && Math.abs(v.x) < .92 && Math.abs(v.y) < .88 };
   }
-  return { build, render, screen, camera };
+  return { build, render, screen, setSkin, camera };
 }

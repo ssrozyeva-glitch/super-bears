@@ -1,11 +1,12 @@
 // Связывает правила, картинку, интерфейс и управление.
-import { worlds } from './config.js';
+import { worlds, skins } from './config.js';
+import { portrait } from './skins.js';
 import { createGame } from './game.js';
 import { createScene, KEY_COLORS } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const SK = 'superBears07';   // тот же ключ, что и раньше: прогресс не теряется
-let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], chests:[], name:'Игрок' };
+let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], chests:[], skins:['classic'], skin:'classic', name:'Игрок' };
 try { data = { ...data, ...JSON.parse(localStorage.getItem(SK) || '{}') }; } catch {}
 const save = () => { try { localStorage.setItem(SK, JSON.stringify(data)); } catch {} };
 const mults = [1,1.25,1.5,1.75,2], rebirthCosts = [500,1000,2000,4000];
@@ -32,7 +33,7 @@ function on(type, v) {
   if (type === 'tree') say(v ? 'Ты превратился в дерево!' : 'Ты снова медведь!', 1.5);
   if (type === 'key') say('Ключ найден! Открой клетку того же цвета');
   if (type === 'rescue') { save(); say(`Медвежонок спасён! +${v} монет`); }
-  if (type === 'win') { save(); $('retry').textContent = 'Играть ещё раз'; $('retry').hidden = false; say('Брат вылечен! Вы победили!', 8); }
+  if (type === 'win') { save(); $('retry').textContent = 'Играть ещё раз'; $('retry').hidden = false; say('Брат вылечен! Вы победили! Теперь за него можно играть в «Гардеробе»', 8); }
   if (type === 'final') say('Финал! Заманивай брата в лаву 3 раза', 5);
   if (type === 'brotherLava') say(`Брат в лаве! ${v} из 3`, 2.5);
   if (type === 'defeated') say('Брат побеждён! Собери 3 лепестка клус', 5);
@@ -41,12 +42,14 @@ function on(type, v) {
   if (type === 'leave') { setTreeButton(false); say('Ты снова в городе', 1.5); }
   if (type === 'chest') { save(); say(`Сундук с монетами! +${v}`, 3.5); }
   if (type === 'chestEmpty') say('Сундук уже пуст', 2);
+  if (type === 'skin') { save(); scene.setSkin(v); }
   if (type === 'retry') { $('retry').hidden = true; say('Финал продолжается!', 2); }
 }
 const treeHTML = $('tree').innerHTML;
 const danceHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h8v4.3a3.5 3.5 0 1 0 2 3.2V3z"/></svg><span>Танцевать</span>';
 function setTreeButton(party) { $('tree').innerHTML = party ? danceHTML : treeHTML; }
 const action = () => game.room ? game.toggleDance() : game.toggleTree();
+scene.setSkin(data.skin);
 game = createGame(data, on);
 on('start', worlds[game.world]);
 
@@ -70,6 +73,26 @@ $('worlds').onclick = () => {
   }
   $('worldModal').hidden = false;
 };
+function wardrobe(note = '') {
+  const list = $('skincards'); list.textContent = '';
+  $('skinnote').textContent = note || `У вас монет: ${data.coins}`;
+  for (const s of skins) {
+    const owned = data.skins.includes(s.id), on = data.skin === s.id, d = document.createElement('div');
+    d.className = 'card skin';
+    const locked = s.needsWin && !data.wins;
+    const note2 = locked ? 'Откроется, когда вылечите брата' : s.id === 'brother' ? 'Пчёлы ему не страшны' : owned ? 'Уже ваш' : 'Цена: ' + s.price + ' монет';
+    const label = locked ? 'Закрыт' : on ? 'Надет' : owned || !s.price ? 'Надеть' : 'Купить';
+    d.innerHTML = `<img alt="" src="${portrait(s.id)}"><b>${s.name}</b><p><small>${note2}</small></p><button ${on || locked ? 'disabled' : ''}>${label}</button>`;
+    d.querySelector('button').onclick = () => {
+      const missing = game.wear(s.id);
+      wardrobe(missing ? `Не хватает ${missing} монет` : '');
+      $('money').textContent = data.coins;
+    };
+    list.append(d);
+  }
+  $('skinModal').hidden = false;
+}
+$('wardrobe').onclick = () => wardrobe();
 $('leader').onclick = () => {
   const t = $('leaderdata');
   t.innerHTML = '<table><tr><th>Игрок</th><th>Победы</th><th>Монеты</th><th>Медведи</th></tr><tr></tr></table>';
@@ -133,7 +156,7 @@ function hud() {
   }
   if (p.lives !== lives) { [...$('hearts').children].forEach((h,i) => h.classList.toggle('lost', i >= p.lives)); lives = p.lives; }
   const set = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
-  set('keys', `${game.keys.filter(k => k.got).length}/3`);
+  set('keys', `${game.keys.filter(k => k.got).length}/${game.keys.length}`);
   set('bears', data.bears); set('money', data.coins); set('mult', mults[Math.min(data.rebirth,4)].toFixed(2));
   const t = game.target();
   const meters = t ? Math.round(Math.hypot(t.x-p.x, t.z-p.z)) : 0;
