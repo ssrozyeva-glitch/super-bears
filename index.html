@@ -32,7 +32,7 @@
 <button id="retry" hidden>Начать заново</button>
 <div class="overlay" id="worldModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Выбор мира</h2><div class="cards" id="worldcards"></div></div></div>
 <div class="overlay" id="skinModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Гардероб</h2><p id="skinnote" role="status"></p><div class="cards" id="skincards"></div></div></div>
-<div class="overlay" id="leaderModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Доска лидеров</h2><p><small>Пока рейтинг хранится только на этом устройстве.</small></p><div id="leaderdata"></div></div></div>
+<div class="overlay" id="leaderModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Доска лидеров</h2><form id="joinform"><label for="nick">Игровое имя (не настоящая фамилия)</label><div><input id="nick" minlength="2" maxlength="16" autocomplete="off" required><button id="join">Участвовать</button></div></form><p id="leadernote" role="status"></p><div id="leaderdata"></div></div></div>
 <div class="overlay" id="rebirthModal" hidden><div class="modal"><button class="close">Закрыть</button><h2>Перерождение</h2><p>Увеличивает награду за спасение медведей.</p><div id="rebirthdata"></div></div></div>
 <script type="module" src="js/main.js"></script>
 </body>

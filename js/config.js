@@ -19,6 +19,11 @@ export const skins = [
   // Брат открывается после победы (когда его вылечили)
   { id:'brother', name:'Брат', price:0, needsWin:true }
 ];
+// Общий рейтинг. Это «публичный» ключ, он предназначен для сайтов.
+export const supabase = {
+  url: 'https://fjybpucygxdplkkgcjaq.supabase.co',
+  key: 'sb_publishable_gd52MBzxe2YDg2lvJMIz4Q_HffO0R9t'
+};
 // Дома: центр x, центр z, ширина, глубина, цвет стен, цвет крыши
 export const houses = [
   { x:-5.3, z:18, w:4.2, d:5, wall:'#f2c879', roof:'#b9503f' },

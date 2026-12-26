@@ -1,5 +1,6 @@
 // Связывает правила, картинку, интерфейс и управление.
-import { worlds, skins } from './config.js';
+import { worlds, skins, supabase } from './config.js';
+import { createRating } from './rating.js';
 import { portrait } from './skins.js';
 import { createGame } from './game.js';
 import { createScene, KEY_COLORS } from './scene.js';
@@ -8,7 +9,13 @@ const $ = id => document.getElementById(id);
 const SK = 'superBears07';   // тот же ключ, что и раньше: прогресс не теряется
 let data = { coins:0, bears:0, wins:0, rebirth:0, worlds:['town'], chests:[], skins:['classic'], skin:'classic', name:'Игрок' };
 try { data = { ...data, ...JSON.parse(localStorage.getItem(SK) || '{}') }; } catch {}
-const save = () => { try { localStorage.setItem(SK, JSON.stringify(data)); } catch {} };
+const rating = createRating(supabase);
+let sending = 0;
+const save = () => {
+  try { localStorage.setItem(SK, JSON.stringify(data)); } catch {}
+  // в общий рейтинг попадают только те, кто сам нажал «Участвовать»
+  if (data.online) { clearTimeout(sending); sending = setTimeout(() => rating.send(data.name, data).catch(() => {}), 1500); }
+};
 const mults = [1,1.25,1.5,1.75,2], rebirthCosts = [500,1000,2000,4000];
 
 let scene;
@@ -93,13 +100,45 @@ function wardrobe(note = '') {
   $('skinModal').hidden = false;
 }
 $('wardrobe').onclick = () => wardrobe();
-$('leader').onclick = () => {
-  const t = $('leaderdata');
-  t.innerHTML = '<table><tr><th>Игрок</th><th>Победы</th><th>Монеты</th><th>Медведи</th></tr><tr></tr></table>';
-  for (const v of [data.name, data.wins, data.coins, data.bears]) {
-    const td = document.createElement('td'); td.textContent = v; t.querySelector('tr:last-child').append(td);
+async function leaders() {
+  const box = $('leaderdata'), note = $('leadernote');
+  note.textContent = 'Загружаю рейтинг…'; box.textContent = '';
+  try {
+    if (data.online) await rating.send(data.name, data);
+    const rows = await rating.top();
+    note.textContent = rows.length ? '' : 'В рейтинге пока никого. Будьте первым!';
+    if (rows.length) table(rows);
+  } catch {
+    note.textContent = 'Общий рейтинг сейчас недоступен. Ниже только ваш результат.';
+    table([{ name:data.name, wins:data.wins, bears:data.bears, coins:data.coins }]);
   }
-  $('leaderModal').hidden = false;
+}
+function table(rows) {
+  const t = document.createElement('table');
+  const add = (tag, values) => {
+    const tr = t.insertRow();
+    for (const v of values) { const c = document.createElement(tag); c.textContent = v; tr.append(c); }
+    return tr;
+  };
+  add('th', ['№','Игрок','Победы','Медведи','Монеты']);
+  rows.forEach((r,i) => { const tr = add('td', [i+1, r.name, r.wins, r.bears, r.coins]); if (r.user_id && r.user_id === rating.id) tr.className = 'me'; });
+  $('leaderdata').replaceChildren(t);
+}
+function joinForm() {
+  $('join').textContent = data.online ? 'Сменить имя' : 'Участвовать';
+  if (data.online) $('nick').value = data.name;
+}
+$('leader').onclick = () => { $('leaderModal').hidden = false; joinForm(); leaders(); };
+$('joinform').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('nick').value.trim();
+  if (name.length < 2) { $('leadernote').textContent = 'Придумайте имя хотя бы из двух букв'; return; }
+  $('join').disabled = true; $('nick').blur();
+  try {
+    await rating.send(name, data);
+    data.name = name; data.online = true; save(); joinForm(); await leaders();
+  } catch { $('leadernote').textContent = 'Не получилось записать в рейтинг. Проверьте интернет и попробуйте ещё раз.'; }
+  $('join').disabled = false;
 };
 $('rebirth').onclick = () => {
   const n = data.rebirth + 1, el = $('rebirthdata');
@@ -121,6 +160,7 @@ $('retry').onclick = () => { if (game.final === 'cured') game.reset(); else game
 const pressed = new Set();
 let joy = { x:0, y:0 };
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;   // в поле имени клавиши печатают буквы
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.code === 'Space' && !e.repeat && !open()) game.jump();
   pressed.add(e.code);

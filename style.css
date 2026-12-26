@@ -44,6 +44,11 @@ button:disabled{opacity:.55;cursor:default}
 .card{background:#e8f4e3;border-radius:14px;padding:12px}
 .card button{width:100%;margin-top:8px}
 table{width:100%;text-align:left}
+#joinform div{display:flex;gap:8px;margin-top:4px}
+#nick{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border:2px solid #1d342840;border-radius:12px;user-select:text;-webkit-user-select:text}
+tr.me{background:#ffe9a8;font-weight:800}
+#leaderdata{overflow-x:auto}#leaderdata td:nth-child(2){width:45%;word-break:break-word}
+@media (max-width:500px){#leaderdata table{font-size:13px}#leaderdata th{font-size:11px}}
 small{color:#587363}
 #error{position:fixed;inset:30% 16px auto;z-index:20;background:var(--paper);padding:18px;border-radius:16px;text-align:center;font-weight:800}
 @media (max-width:700px){
