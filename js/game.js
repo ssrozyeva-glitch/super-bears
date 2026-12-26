@@ -1,5 +1,6 @@
 // Правила игры. Здесь нет графики: этот файл решает, что происходит.
-import { worlds, skins, houses, wallsOf, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
+import { worlds, skins, houses, lava, finalLava, petalSpots, secretRock, rooms, chestCoins, bounds } from './config.js';
+import { pushOut, clear, waypoint, BROTHER_R } from './path.js';
 
 export const SPEED = 5, JUMP_TIME = .8, BROTHER_SPEED = 1.15;
 export const CATCH_R = 1.2, BEE_R = .8, KEY_R = 1.1, CAGE_R = 1.6;
@@ -8,16 +9,7 @@ const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 export const LAVA_HITS = 3, STUN_TIME = 2.5, PETAL_R = 1.1, CURE_R = 2.2;
 const inLava = (a, l) => a.x > l.x1 && a.x < l.x2 && a.z > l.z1 && a.z < l.z2;
 export const BEAR_R = .38;
-const walls = [...houses, secretRock].flatMap(wallsOf);
 const DOORS = [{ ...houses.find(h => h.party), kind:'party' }, { ...secretRock, kind:'cave' }];
-// Выталкивает медведя из стен (и помогает скользить вдоль них).
-function pushOut(p) {
-  for (const [x1,x2,z1,z2] of walls) {
-    const nx = Math.max(x1, Math.min(x2, p.x)), nz = Math.max(z1, Math.min(z2, p.z));
-    const dx = p.x-nx, dz = p.z-nz, d = Math.hypot(dx,dz);
-    if (d > 0 && d < BEAR_R) { p.x = nx + dx/d*BEAR_R; p.z = nz + dz/d*BEAR_R; }
-  }
-}
 
 export function createGame(data, emit = () => {}) {
   const g = { world:'town', data, over:false };
@@ -177,15 +169,15 @@ export function createGame(data, emit = () => {}) {
     }
     p.x = Math.max(-bounds.x, Math.min(bounds.x, p.x + dx*SPEED*dt));
     p.z = Math.max(bounds.z1, Math.min(bounds.z2, p.z + dz*SPEED*dt));
-    pushOut(p);
+    pushOut(p, BEAR_R);
     const door = DOORS.find(d => Math.abs(p.x-d.x) < d.w/2-.3 && p.z > d.z-d.d/2+.6 && p.z < d.z+d.d/2);
     if (door) return enter(door);
     if (p.air) { p.jt += dt; if (p.jt >= p.jumpT) { p.air = false; p.jt = 0; } }
     if (p.inv > 0) p.inv -= dt;
 
-    g.keys.forEach(k => { if (!k.got && !p.tree && dist(p,k) < KEY_R) { k.got = true; emit('key', k); } });
+    g.keys.forEach(k => { if (!k.got && !p.tree && dist(p,k) < KEY_R && clear(p,k)) { k.got = true; emit('key', k); } });
     g.cages.forEach(c => {
-      if (c.open || !g.keys[c.i].got || p.tree || dist(p,c) >= CAGE_R) return;
+      if (c.open || !g.keys[c.i].got || p.tree || dist(p,c) >= CAGE_R || !clear(p,c)) return;
       c.open = true;
       g.data.bears++;
       const mults = [1,1.25,1.5,1.75,2];
@@ -216,10 +208,16 @@ export function createGame(data, emit = () => {}) {
         e.stun -= dt;
         if (e.stun <= 0) { e.x = 0; e.z = p.z > 24 ? 6 : 40; emit('brotherBack'); }
       } else {
-        // Брат идёт к медведю, дерево он не замечает.
-        const ex = p.x-e.x, ez = p.z-e.z, ed = Math.hypot(ex,ez);
-        e.moving = !p.tree && ed > 1;
-        if (e.moving) { e.x += ex/ed*BROTHER_SPEED*dt; e.z += ez/ed*BROTHER_SPEED*dt; }
+        // Брат идёт к медведю, дерево он не замечает. Дома он обходит или заходит в дверь.
+        e.moving = !p.tree && dist(p,e) > 1;
+        if (e.moving) {
+          const to = waypoint(e, p), ex = to.x-e.x, ez = to.z-e.z, ed = Math.hypot(ex,ez);
+          if (ed > .01) {
+            const step = Math.min(BROTHER_SPEED*dt, ed);
+            e.x += ex/ed*step; e.z += ez/ed*step; e.dirX = ex/ed; e.dirZ = ez/ed;
+            pushOut(e, BROTHER_R);
+          }
+        }
         if (g.final === 'fight' && g.lavas().some(l => inLava(e,l))) {
           g.hits++; e.moving = false;
           if (g.hits >= LAVA_HITS) {
@@ -229,7 +227,7 @@ export function createGame(data, emit = () => {}) {
           } else { e.stun = STUN_TIME; emit('brotherLava', g.hits); }
           return;
         }
-        if (!p.tree && p.inv <= 0 && dist(p,e) < CATCH_R) { hurt('brother'); return; }
+        if (!p.tree && p.inv <= 0 && dist(p,e) < CATCH_R && clear(e,p)) { hurt('brother'); return; }
       }
     }
 
