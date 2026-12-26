@@ -2,8 +2,10 @@
 import { worlds, skins, supabase } from './config.js';
 import { createRating, LOGIN_RULE, cleanLogin } from './rating.js';
 import { createSync } from './sync.js';
+import { createNet } from './net.js';
+import { createParty, cleanName, MAX_PLAYERS } from './multi.js';
 import { portrait } from './skins.js';
-import { createGame } from './game.js';
+import { createGame, SPEED as speed } from './game.js';
 import { createScene, KEY_COLORS } from './scene.js';
 
 const $ = id => document.getElementById(id);
@@ -35,7 +37,7 @@ catch (err) {
   throw err;
 }
 
-let game, toast = 0, lives = 3, flash = 0;
+let party, game, toast = 0, lives = 3, flash = 0;
 function say(text, sec = 2.2) { $('msg').textContent = text; $('msg').classList.add('on'); toast = sec; }
 
 const messages = { bee:'Пчела укусила! Минус жизнь', brother:'Брат поймал тебя! Минус жизнь', lava:'Ой, лава! Минус жизнь' };
@@ -66,6 +68,7 @@ function on(type, v) {
   if (type === 'rain') { save(); scene.celebrate(); say(`Дождь из монет! +${v}`, 3.5); }
   if (type === 'rainEmpty') say('Радуга уже отдала свои монеты', 2.5);
   if (type === 'skin') { save(); scene.setSkin(v); }
+  if (type === 'start' || type === 'retry') party?.again();
   if (type === 'retry') { $('retry').hidden = true; say('Финал продолжается!', 2); }
 }
 const treeHTML = $('tree').innerHTML;
@@ -156,6 +159,80 @@ $('joinform').onsubmit = async e => {
   } catch { $('leadernote').textContent = 'Не получилось записать в рейтинг. Проверьте интернет и попробуйте ещё раз.'; }
   $('join').disabled = false;
 };
+// игра с друзьями
+party = createParty(createNet(supabase), { emit:(type, v) => {
+  if (type === 'joined') say(`${v} теперь в комнате`, 2);
+  if (type === 'left') say(`${v} вышел из комнаты`, 2);
+  if (type === 'start') {
+    $('friendsModal').hidden = true;
+    if (data.worlds.includes(v)) { game.reset(v); say('Гонка началась! Кто первым спасёт всех медвежат?', 4); }
+    else say(`Гонка идёт в мире «${worlds[v].name}». Сначала откройте его`, 5);
+  }
+  if (type === 'winner') say(`Победитель гонки: ${v}! Все медвежата спасены`, 5);
+  friendsView();
+} });
+const roomName = () => cleanName($('mpname').value);
+const cubs = () => game.cages.filter(c => c.open).length;
+const me = () => {
+  const p = game.p, moving = p.moving && !game.over && !p.dying && !document.hidden && !open();
+  return { name:data.name, skin:data.skin, x:p.x, z:p.z, vx:moving ? Math.round(p.dirX*speed*10)/10 : 0, vz:moving ? Math.round(p.dirZ*speed*10)/10 : 0,
+    air:p.air, tree:p.tree, dance:!!p.dance, room:game.room?.kind || null, world:game.world, cubs:cubs() };
+};
+function friendsView() {
+  const inRoom = !!party.code;
+  $('lobby').hidden = inRoom; $('inroom').hidden = !inRoom; $('players').hidden = !inRoom;
+  if (!inRoom) return;
+  $('roomcode').textContent = party.code;
+  const list = [{ name:data.name + ' (вы)', cubs:cubs() }, ...party.players.values()];
+  const lines = list.map(p => { const li = document.createElement('li'); li.textContent = `${p.name}: ${p.cubs}/${game.cages.length}`; return li; });
+  $('roomlist').replaceChildren(...lines.map(l => l.cloneNode(true)));
+  const head = document.createElement('li'); head.textContent = `Комната ${party.code}`; head.className = 'code';
+  $('players').replaceChildren(head, ...lines);
+}
+const roomErrors = {
+  offline:'Не получилось подключиться. Проверьте интернет',
+  empty:'В этой комнате никого нет. Проверьте код',
+  full:`В комнате уже ${MAX_PLAYERS} игроков`
+};
+function roomNote(text) { $('roomnote').textContent = text; }
+async function enter(how) {
+  const name = roomName();
+  if (name.length < 2) return roomNote('Придумайте имя хотя бы из двух букв');
+  data.name = name; save(); $('mpname').blur();
+  const buttons = [$('create'), $('join-room')];
+  buttons.forEach(b => b.disabled = true); roomNote('Подключаюсь…');
+  let result = await how();
+  // вошли в чужую комнату: переходим в тот же мир
+  const host = party.players.values().next().value;
+  if (result === 'ok' && host && host.world !== game.world) {
+    if (data.worlds.includes(host.world)) game.reset(host.world);
+    else { party.leave(); result = `Друзья играют в мире «${worlds[host.world].name}». Сначала откройте его в «Мирах»`; }
+  }
+  buttons.forEach(b => b.disabled = false);
+  roomNote(result === 'ok' ? '' : roomErrors[result] || result);
+  friendsView();
+}
+$('friends').onclick = () => {
+  if (!$('mpname').value) $('mpname').value = data.name !== 'Игрок' ? data.name : rating.login || '';
+  roomNote(''); friendsView(); $('friendsModal').hidden = false;
+};
+$('create').onclick = () => enter(() => party.create());
+$('lobby').onsubmit = e => {
+  e.preventDefault();
+  const code = $('code').value.trim();
+  if (!/^\d{4}$/.test(code)) return roomNote('Код комнаты — это 4 цифры');
+  enter(() => party.join(code));
+};
+$('race').onclick = () => party.start(game.world);
+$('leave').onclick = () => { party.leave(); friendsView(); roomNote('Вы вышли из комнаты'); };
+addEventListener('pagehide', () => party.leave());
+setInterval(() => {
+  if (!party.code) return;
+  party.tick(me());
+  if (game.cages.every(c => c.open)) party.finished(data.name, game.world);
+  friendsView();
+}, 100);
+
 // аккаунт
 function accountNote(text) { $('accountnote').textContent = text; }
 function accountView() {
@@ -303,7 +380,7 @@ function frame(now) {
     if (flash > 0) flash -= dt;
   }
   $('flash').classList.toggle('on', flash > 0);
-  scene.render(game, dt);
+  scene.render(game, dt, party.others());
   hud();
   requestAnimationFrame(frame);
 }

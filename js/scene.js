@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { KEY_COLORS, houses, secretRock, rooms, lava, finalLava, worlds, DOOR, WALL_T, secrets } from './config.js';
 import { mat, ball, box, cyl, walk, makeBrother, makeHealed, makePetal, makeBee, makeKey, makeCage, makeTreeForm, makeGoldChest, makeMushroom, makeRainbow } from './models.js';
 import { makeSkin } from './skins.js';
+import { pushOut, clear } from './path.js';
 import { createRoom, dance } from './rooms.js';
 import { themes, decorate, skyTexture, pine, palm } from './themes.js';
 
@@ -312,7 +313,7 @@ export function createScene(canvas) {
     camera.lookAt(look);
   }
 
-  function renderRoom(g, dt) {
+  function renderRoom(g, dt, others) {
     const p = g.p;
     if (roomKind !== g.room) {
       room?.dispose();
@@ -340,12 +341,13 @@ export function createScene(canvas) {
     camera.position.set(p.x*.35, (tall ? 8 : 6) + up, 7 - p.z*.35);
     camera.lookAt(p.x*.35, .8, -(p.z*.4 + 3.4));
     cam.inside = 99;          // после выхода камера сразу встаёт на место
+    showFriends(others, g, dt);
     renderer.render(room.scene, camera);
   }
 
-  function render(g, dt) {
+  function render(g, dt, others = []) {
     time += dt;
-    if (g.room) return renderRoom(g, dt);
+    if (g.room) return renderRoom(g, dt, others);
     const p = g.p, e = g.enemy;
     // медведь
     if (p.moving) {
@@ -454,6 +456,7 @@ export function createScene(canvas) {
     lavaTex.offset.y = time*.08;
     animate?.(time, dt);
     updateCamera(p, dt);
+    showFriends(others, g, dt);
     sun.position.set(p.x-8, 18, -p.z+9); sun.target.position.set(p.x, 0, -p.z-4);
     renderer.render(scene, camera);
   }
@@ -462,6 +465,55 @@ export function createScene(canvas) {
     skin = id;
     if (bear) { world.remove(bear); bear = makeSkin(id); bear.scale.setScalar(.92*(bear.userData.size || 1)); world.add(bear); }
     if (roomBear && room) { room.scene.remove(roomBear); roomBear = makeSkin(id); roomBear.scale.setScalar(roomBear.userData.size || 1); room.scene.add(roomBear); }
+  }
+
+  // Друзья из комнаты: такие же медведи с именем над головой.
+  const friends = new Map();
+  function nameTag(text) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 96;
+    const d = c.getContext('2d');
+    d.font = 'bold 48px system-ui, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle';
+    const w = Math.min(376, d.measureText(text).width + 40);
+    d.fillStyle = '#1d3428cc'; d.fillRect(192-w/2, 14, w, 68);
+    d.fillStyle = '#ffffff'; d.fillText(text, 192, 50, 350);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest:false }));
+    s.scale.set(2, .5, 1); s.position.y = 2.45; return s;
+  }
+  function drop(f) {
+    f.group.removeFromParent();
+    f.tag.material.map.dispose(); f.tag.material.dispose();
+  }
+  function showFriends(list, g, dt) {
+    const here = g.room ? room?.scene : world;
+    const seen = new Set();
+    for (const p of list) {
+      if (p.world !== g.world || p.room !== (g.room?.kind || null)) continue;
+      seen.add(p.id);
+      const look = p.skin + '|' + p.name;
+      let f = friends.get(p.id);
+      if (f && f.look !== look) { drop(f); f = null; }
+      if (!f) {
+        const group = new THREE.Group(), body = makeSkin(p.skin), tree = makeTreeForm(worlds[g.world] ? worlds[g.world].leaf : '#3f9950'), tag = nameTag(p.name);
+        body.scale.setScalar(.92*(body.userData.size || 1));
+        group.add(body, tree, tag); group.position.set(p.x, 0, -p.z);
+        f = { group, body, tree, tag, look, face:Math.PI, jump:0 }; friends.set(p.id, f);
+      }
+      if (f.group.parent !== here) { here.add(f.group); f.group.position.set(p.x, 0, -p.z); }
+      // плавно догоняем, но не срезаем путь сквозь стены
+      const from = { x:f.group.position.x, z:-f.group.position.z }, k = Math.min(1, dt*10);
+      const to = { x:from.x + (p.x-from.x)*k, z:from.z + (p.z-from.z)*k };
+      if (!g.room) { pushOut(to, .38); if (!clear(from, to) || Math.hypot(p.x-from.x, p.z-from.z) > 6) Object.assign(to, { x:p.x, z:p.z }); }
+      f.group.position.set(to.x, 0, -to.z);
+      if (p.vx || p.vz) { const want = Math.atan2(p.vx, -p.vz); f.face += Math.atan2(Math.sin(want-f.face), Math.cos(want-f.face)) * Math.min(1, dt*12); }
+      f.jump = p.air ? Math.min(.99, f.jump + dt/.7) : 0;
+      f.body.position.y = Math.sin(f.jump*Math.PI)*1.3; f.body.rotation.set(0, f.face, 0);
+      walk(f.body, time + p.x, p.moving && !p.air);
+      f.body.userData.arms.forEach((a,i) => a.rotation.z = (i ? 1 : -1)*(p.air ? 2.3 : .22));
+      if (p.dance) dance(f.body, time);
+      f.body.visible = !p.tree; f.tree.visible = p.tree;
+    }
+    for (const [key, f] of friends) if (!seen.has(key)) { drop(f); friends.delete(key); }
   }
 
   // Точка мира -> точка на экране.
